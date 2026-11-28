@@ -248,6 +248,30 @@ export const getFeaturedPublicCourse = async (): Promise<{ success: boolean; dat
 };
 
 /**
+ * Fetch public course preview and curriculum outline (content gated)
+ */
+export const getPublicCoursePreview = async (
+  courseId: string
+): Promise<{
+  success: boolean;
+  status: string;
+  has_setup: boolean;
+  is_enrolled?: boolean;
+  message?: string;
+  data: any;
+}> => {
+  const response = await userApi.get<{
+    success: boolean;
+    status: string;
+    has_setup: boolean;
+    is_enrolled?: boolean;
+    message?: string;
+    data: any;
+  }>(`/api/public/courses/${encodeURIComponent(courseId)}/preview`);
+  return response.data;
+};
+
+/**
  * Fetch logged-in student's progress and active enrollments
  */
 export const getStudentProgress = async (): Promise<{ success: boolean; data: any; enrollments: any[] }> => {

@@ -46,6 +46,8 @@ interface CourseItem {
   rating?: number;
   enrolledCount?: number;
   duration_minutes?: number;
+  status?: string;
+  has_setup?: boolean;
 }
 
 interface UserEnrollmentProgress {
@@ -365,7 +367,12 @@ export default function CoursesCatalogPage() {
 
   // Navigation handlers
   const handleSelectCourse = (courseId: string) => {
-    router.push(`/onboarding?courseId=${courseId}`);
+    const isEnrolled = allEnrollments.some(e => (e.course?._id || e.course?.id) === courseId);
+    if (isEnrolled) {
+      router.push(`/onboarding?courseId=${courseId}`);
+    } else {
+      router.push(`/courses/${courseId}/preview`);
+    }
   };
 
   return (
