@@ -13,6 +13,8 @@ interface CourseTreeSidebarProps {
   onSelectUnit: (unitId: string, moduleId: string) => void;
   onAddModule: () => void;
   onAddUnit: (moduleId: string) => void;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
@@ -25,6 +27,8 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
   onSelectUnit,
   onAddModule,
   onAddUnit,
+  isOpen = false,
+  onClose,
 }) => {
   // Local state to track which modules are expanded in the accordion
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
@@ -41,22 +45,50 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
     setExpandedModules(prev => ({ ...prev, [moduleId]: !prev[moduleId] }));
   };
 
-  return (
-    <div 
-      className="w-80 h-full flex flex-col shadow-lg overflow-y-auto"
-      style={{
-        backgroundColor: 'var(--color-bg-surface)',
-        borderRight: '1px solid var(--glass-border)'
-      }}
-    >
-      <div className="p-5 border-b" style={{ borderColor: 'var(--glass-border)' }}>
-        <h2 className="text-sm font-bold tracking-widest uppercase mb-4 opacity-80" style={{ color: 'var(--color-text-primary)' }}>
-          Curriculum Tree
-        </h2>
-        
+  const handleSelectShell = (isMobile: boolean) => {
+    onSelectShell();
+    if (isMobile) onClose?.();
+  };
+
+  const handleSelectModule = (modId: string, isMobile: boolean) => {
+    onSelectModule(modId);
+    if (isMobile) onClose?.();
+  };
+
+  const handleSelectUnit = (unitId: string, modId: string, isMobile: boolean) => {
+    onSelectUnit(unitId, modId);
+    if (isMobile) onClose?.();
+  };
+
+  const renderContent = (isMobile: boolean) => (
+    <div className="flex flex-col h-full">
+      <div className="p-4 sm:p-5 border-b flex items-center justify-between" style={{ borderColor: 'var(--glass-border)' }}>
+        <div>
+          <h2 className="text-xs sm:text-sm font-bold tracking-widest uppercase opacity-80" style={{ color: 'var(--color-text-primary)' }}>
+            Curriculum Tree
+          </h2>
+          <span className="text-[11px] opacity-60">
+            {courseData.modules?.length || 0} Modules • {(courseData.modules || []).reduce((acc, m) => acc + (m.units?.length || 0), 0)} Units
+          </span>
+        </div>
+        {isMobile && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            aria-label="Close outline drawer"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        )}
+      </div>
+
+      <div className="p-3 border-b" style={{ borderColor: 'var(--glass-border)' }}>
         {/* Global Settings / Shell Selector */}
         <button
-          onClick={onSelectShell}
+          onClick={() => handleSelectShell(isMobile)}
           className={`w-full text-left px-3 py-2.5 rounded-xl text-sm transition-all duration-200 font-medium ${
             activeView === 'shell' 
               ? 'bg-indigo-500/15 text-indigo-500 shadow-inner' 
@@ -81,7 +113,7 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
                   : 'hover:bg-black/5 dark:hover:bg-white/5 opacity-80 hover:opacity-100'
               }`}
               style={{ color: (activeView === 'module' && selectedModuleId === mod.id) ? undefined : 'var(--color-text-primary)' }}
-              onClick={() => onSelectModule(mod.id)}
+              onClick={() => handleSelectModule(mod.id, isMobile)}
             >
               <div className="flex items-center gap-2.5 overflow-hidden">
                 <button onClick={(e) => toggleModule(mod.id, e)} className="focus:outline-none shrink-0 p-1 hover:bg-black/10 dark:hover:bg-white/10 rounded-md transition-colors">
@@ -108,7 +140,7 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
                   .map((unit) => (
                   <div
                     key={unit.id}
-                    onClick={() => onSelectUnit(unit.id, mod.id)}
+                    onClick={() => handleSelectUnit(unit.id, mod.id, isMobile)}
                     className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-all duration-200 ${
                       activeView === 'unit' && selectedUnitId === unit.id
                         ? 'bg-indigo-500/10 text-indigo-500 font-medium'
@@ -159,5 +191,42 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
         </button>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Sidebar: Visible from lg and up */}
+      <aside 
+        className="hidden lg:flex w-72 xl:w-80 h-full flex-col shadow-lg overflow-y-auto shrink-0"
+        style={{
+          backgroundColor: 'var(--color-bg-surface)',
+          borderRight: '1px solid var(--glass-border)'
+        }}
+      >
+        {renderContent(false)}
+      </aside>
+
+      {/* Mobile Drawer: Shown when open on screens < lg */}
+      {isOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            onClick={onClose}
+          />
+          
+          {/* Drawer Panel */}
+          <aside 
+            className="relative w-80 max-w-[85vw] h-full flex flex-col shadow-2xl z-10 overflow-y-auto animate-in slide-in-from-left duration-300"
+            style={{
+              backgroundColor: 'var(--color-bg-surface)',
+              borderRight: '1px solid var(--glass-border)'
+            }}
+          >
+            {renderContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

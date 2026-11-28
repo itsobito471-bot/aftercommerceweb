@@ -8,6 +8,8 @@ import { LearningUnitForm } from '@/components/course-builder/LearningUnitForm';
 import { Course, StructureMode, LearningUnitType, Module, LearningUnit, CourseStatus } from '@/types/course';
 import { useSearchParams } from 'next/navigation';
 import { getCourseTree } from '@/services/adminApi';
+import { Button } from '@/components/common/Button';
+import { CandidateJourneyPreview } from '@/components/courses/CandidateJourneyPreview';
 
 export default function CourseBuilderOrchestrator() {
   const searchParams = useSearchParams();
@@ -22,10 +24,13 @@ export default function CourseBuilderOrchestrator() {
     validity_days: 365,
     structure_mode: StructureMode.LINEAR,
     is_published: false,
+    issues_certificate: false,
+    is_certificate_enabled: false,
     modules: [],
   });
 
   const [isLoading, setIsLoading] = useState(!!courseIdParam);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Hydrate from Backend if ?id= exists
   React.useEffect(() => {
@@ -45,6 +50,10 @@ export default function CourseBuilderOrchestrator() {
             ? (data.category_id.name || '') 
             : (!isHex(data.category) && data.category ? data.category : '');
 
+          const certVal = data.issues_certificate !== undefined 
+            ? Boolean(data.issues_certificate) 
+            : (data.is_certificate_enabled !== undefined ? Boolean(data.is_certificate_enabled) : false);
+
           // Deep map _id to id for the frontend Course interface
           setCourseData({
             id: data._id,
@@ -54,10 +63,15 @@ export default function CourseBuilderOrchestrator() {
             category: catName, 
             category_id: catId,
             price: data.pricing?.regular_price || 0,
+            discounted_price: data.pricing?.discounted_price,
+            price_history: data.price_history || [],
             validity_days: data.validity_days,
             structure_mode: data.structure_mode === 'flexible' ? StructureMode.FREE_FLEXIBLE : StructureMode.LINEAR,
             is_published: data.is_published,
             is_featured: Boolean(data.is_featured),
+            issues_certificate: certVal,
+            is_certificate_enabled: certVal,
+            certificate_template_id: data.certificate_template_id || null,
             modules: (data.modules || []).map((m: any) => ({
               id: m._id || m.id,
               course_id: m.course_id,
@@ -94,6 +108,7 @@ export default function CourseBuilderOrchestrator() {
   const [activeView, setActiveView] = useState<'shell' | 'module' | 'unit'>('shell');
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
+  const [showCandidatePreview, setShowCandidatePreview] = useState(false);
 
   // 3. Tree Manipulation Handlers
   const handleAddModule = () => {
@@ -173,6 +188,8 @@ export default function CourseBuilderOrchestrator() {
         activeView={activeView}
         selectedModuleId={selectedModuleId}
         selectedUnitId={selectedUnitId}
+        isOpen={isMobileSidebarOpen}
+        onClose={() => setIsMobileSidebarOpen(false)}
         onSelectShell={() => setActiveView('shell')}
         onSelectModule={(id) => {
           setSelectedModuleId(id);
@@ -188,9 +205,45 @@ export default function CourseBuilderOrchestrator() {
       />
 
       {/* Split Pane - Right (Dynamic Form Workspace) */}
-      <div className="flex-1 overflow-y-auto p-8 relative">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 relative">
+        {/* Top Builder Bar with Mobile Drawer Trigger & Candidate Preview CTA */}
+        <div className="max-w-4xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm active:scale-95 shrink-0"
+              style={{
+                backgroundColor: 'var(--color-bg-surface)',
+                borderColor: 'var(--glass-border)',
+                color: 'var(--color-text-primary)'
+              }}
+            >
+              <span>🧭</span>
+              <span>Curriculum ({courseData.modules?.length || 0})</span>
+            </button>
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 hidden sm:inline">
+              Course Builder
+            </span>
+            <span className="text-xs text-slate-400 hidden sm:inline">•</span>
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[150px] sm:max-w-xs md:max-w-sm">
+              {courseData.title || 'Untitled Course'}
+            </span>
+          </div>
+          <Button
+            variant="brand"
+            size="sm"
+            onClick={() => setShowCandidatePreview(true)}
+            leftIcon={<span className="text-base">🗺️</span>}
+            className="shrink-0 text-xs sm:text-sm"
+          >
+            <span className="hidden sm:inline">Preview Candidate Journey</span>
+            <span className="sm:hidden">Preview Journey</span>
+          </Button>
+        </div>
+
         <div 
-          className="max-w-4xl mx-auto rounded-2xl p-10 shadow-sm min-h-[600px] transition-all"
+          className="max-w-4xl mx-auto rounded-2xl p-4 sm:p-6 lg:p-8 xl:p-10 shadow-sm min-h-[600px] transition-all"
           style={{ 
             backgroundColor: 'var(--color-bg-surface)', 
             borderColor: 'var(--glass-border)', 
@@ -290,6 +343,15 @@ export default function CourseBuilderOrchestrator() {
           )}
         </div>
       </div>
+
+      {/* Candidate Journey Preview Modal */}
+      {showCandidatePreview && (
+        <CandidateJourneyPreview
+          course={courseData}
+          isOpen={showCandidatePreview}
+          onClose={() => setShowCandidatePreview(false)}
+        />
+      )}
     </div>
   );
 }

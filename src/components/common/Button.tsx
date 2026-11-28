@@ -52,13 +52,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
 
   // Variant definitions using AfterCommerce Brandbook colors
   const variantClasses = {
-    primary: "bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#FF6B35] hover:to-[#E85520] text-white shadow-md hover:shadow-lg border border-transparent shadow-[#FF6B35]/20",
-    brand: "bg-[#2B4788] hover:bg-[#1E3494] text-white shadow-md hover:shadow-lg border border-[#2B4788] shadow-[#2B4788]/20",
-    secondary: "bg-white dark:bg-slate-800 text-slate-850 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 hover:border-slate-400 dark:hover:border-slate-600 shadow-sm",
-    outline: "bg-transparent text-[#2B4788] dark:text-indigo-400 border-2 border-[#2B4788] dark:border-indigo-400 hover:bg-[#2B4788]/10 dark:hover:bg-indigo-400/10",
-    dashed: "bg-indigo-50/80 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border border-dashed border-indigo-400/70 dark:border-indigo-500/50 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/50 shadow-sm",
-    ghost: "bg-transparent text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10",
-    danger: "bg-rose-600 hover:bg-rose-700 text-white shadow-md border border-rose-600 shadow-rose-600/20",
+    primary: "bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#FF6B35] hover:to-[#E85520] text-white shadow-md hover:shadow-lg border border-transparent shadow-[#FF6B35]/25 font-bold",
+    brand: "bg-[#2B4788] hover:bg-[#1E3494] text-white shadow-md hover:shadow-lg border border-[#2B4788] shadow-[#2B4788]/25 font-bold",
+    secondary: "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600 shadow-sm font-semibold",
+    outline: "bg-transparent text-[#2B4788] dark:text-indigo-300 border-2 border-[#2B4788] dark:border-indigo-400 hover:bg-[#2B4788]/10 dark:hover:bg-indigo-400/10 font-bold",
+    dashed: "bg-indigo-50/90 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border border-dashed border-indigo-400 dark:border-indigo-500/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 shadow-sm font-bold",
+    ghost: "bg-transparent text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 font-semibold",
+    danger: "bg-rose-600 hover:bg-rose-700 text-white shadow-md border border-rose-600 shadow-rose-600/25 font-bold",
   }[variant];
 
   const content = (

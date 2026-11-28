@@ -371,7 +371,7 @@ export default function AdminDashboardPage() {
                   <span className={`db-status-dot ${topCourse.is_published ? 'db-green' : 'db-amber'}`}/>
                   <span className="db-tc-meta">{topCourse.is_published ? 'Live' : 'Draft'}</span>
                   <span className="db-tc-sep">·</span>
-                  <span className="db-tc-meta">{topCourse.pricing.is_free ? 'Free' : `$${topCourse.pricing.discounted_price || topCourse.pricing.regular_price}`}</span>
+                  <span className="db-tc-meta">{topCourse.pricing.is_free ? 'Free' : `₹${topCourse.pricing.discounted_price || topCourse.pricing.regular_price}`}</span>
                   <span className="db-tc-sep">·</span>
                   <span className="db-tc-meta">{topCourse.validity_days ? `${topCourse.validity_days}d` : 'Lifetime'}</span>
                 </div>
@@ -442,7 +442,7 @@ export default function AdminDashboardPage() {
                   </span>
                   <div className="db-lc-info">
                     <p className="db-lc-name">{c.title}</p>
-                    <p className="db-lc-meta">{c.pricing.is_free ? 'Free' : `$${c.pricing.regular_price}`} · {c.structure_mode}</p>
+                    <p className="db-lc-meta">{c.pricing.is_free ? 'Free' : `₹${c.pricing.regular_price}`} · {c.structure_mode}</p>
                   </div>
                   <Sparkline vals={[2,3,5,4,6,7,5,8,9,8]} color="#38bdf8"/>
                 </li>
@@ -534,7 +534,7 @@ export default function AdminDashboardPage() {
                   <div className="db-lc-info">
                     <p className="db-lc-name">{c.title}</p>
                     <p className="db-lc-meta">
-                      {c.pricing.is_free ? 'Free' : `$${c.pricing.discounted_price || c.pricing.regular_price}`} ·{' '}
+                      {c.pricing.is_free ? 'Free' : `₹${c.pricing.discounted_price || c.pricing.regular_price}`} ·{' '}
                       {c.validity_days ? `${c.validity_days}d` : 'Lifetime'} ·{' '}
                       <span style={{ textTransform: 'capitalize' }}>{c.structure_mode}</span>
                     </p>

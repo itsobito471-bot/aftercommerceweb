@@ -32,6 +32,8 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
   // Component State
   const [templateTitle, setTemplateTitle] = useState('Loading...');
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockReason, setLockReason] = useState<string | null>(null);
   
   // UI State
   const [isFetching, setIsFetching] = useState(true);
@@ -52,14 +54,22 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
       try {
         setIsFetching(true);
         
-        // 1. Fetch template details (to show the title)
+        // 1. Fetch template details (to show the title and check lock status)
         const templateRes = await getAssessmentTemplateById(templateId);
         if (templateRes.success && templateRes.data) {
           setTemplateTitle(templateRes.data.title || 'Assessment');
+          if (templateRes.data.is_locked) {
+            setIsLocked(true);
+            setLockReason(templateRes.data.lock_reason);
+          }
         }
 
         // 2. Fetch existing questions
         const fieldsRes = await getTemplateFields(templateId);
+        if ((fieldsRes as any)?.is_locked) {
+          setIsLocked(true);
+          setLockReason((fieldsRes as any).lock_reason);
+        }
         if (fieldsRes.success && fieldsRes.data && fieldsRes.data.length > 0) {
           setQuestions(fieldsRes.data);
         } else {
@@ -257,6 +267,11 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
 
   // Save all questions
   const saveQuestions = async () => {
+    if (isLocked) {
+      speak('Notice: Questions are locked because the linked course has active student enrollments.', 4000);
+      return;
+    }
+
     if (!validateForm()) {
       speak('Validation Error! Please fill out all required question inputs.', 4000);
       return;
@@ -357,6 +372,19 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
         {!isFetching && (
           <div className="space-y-6">
             
+            {/* Locked Warning Notice */}
+            {isLocked && (
+              <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 flex items-start gap-3">
+                <span className="text-xl shrink-0">🔒</span>
+                <div className="flex-1">
+                  <p className="font-bold text-xs uppercase tracking-wider font-mono">Questions Locked (Read-Only Evaluation Mode)</p>
+                  <p className="text-xs mt-0.5 leading-relaxed">
+                    {lockReason || 'This assessment is attached to an enrolled course. Questions and answer keys are locked in read-only mode to maintain evaluation integrity.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Questions List */}
             {questions.map((q, qIdx) => (
               <div 
@@ -366,19 +394,21 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                 {/* Header: Title & Remove Button */}
                 <div className="flex justify-between items-center border-b border-white/[0.05] pb-4 mb-4 select-none">
                   <h3 className="text-base font-semibold text-slate-200">Question {qIdx + 1}</h3>
-                  <button 
-                    type="button" 
-                    onClick={() => removeQuestion(qIdx)}
-                    className="action-btn action-delete"
-                    title="Remove Question"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      <line x1="10" y1="11" x2="10" y2="17" />
-                      <line x1="14" y1="11" x2="14" y2="17" />
-                    </svg>
-                  </button>
+                  {!isLocked && (
+                    <button 
+                      type="button" 
+                      onClick={() => removeQuestion(qIdx)}
+                      className="action-btn action-delete"
+                      title="Remove Question"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
+                    </button>
+                  )}
                 </div>
 
                 {/* Form row: Type & Points */}
@@ -390,7 +420,8 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                     <select 
                       value={q.input_type}
                       onChange={(e) => handleTypeChange(qIdx, e.target.value as any)}
-                      className="glass-select"
+                      disabled={isLocked}
+                      className="glass-select disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       <option value="MCQ">Multiple Choice (MCQ)</option>
                       <option value="CHECKBOX">Multiple Select (Checkbox)</option>
@@ -406,7 +437,8 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                       min={0}
                       value={q.points}
                       onChange={(e) => updateQuestionField(qIdx, 'points', Math.max(0, Number(e.target.value)))}
-                      className="glass-input" 
+                      disabled={isLocked}
+                      className="glass-input disabled:opacity-60 disabled:cursor-not-allowed" 
                     />
                   </div>
 
@@ -419,21 +451,22 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                     value={q.label}
                     onChange={(e) => updateQuestionField(qIdx, 'label', e.target.value)}
                     rows={2}
+                    disabled={isLocked}
                     placeholder="Type your question here..."
-                    className="glass-input"
+                    className="glass-input disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
 
                 {/* Answer Options Box (only for MCQ/CHECKBOX) */}
                 {(q.input_type === 'MCQ' || q.input_type === 'CHECKBOX') && (
-                  <div className="bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 p-5 rounded-xl space-y-4">
-                    <label className="block mb-2 select-none text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 font-mono">Answer Options</label>
+                  <div className="bg-slate-100 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 p-5 rounded-xl space-y-4">
+                    <label className="block mb-2 select-none text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100 font-mono">Answer Options</label>
                     
                     <div className="space-y-3">
                       {q.options_config.map((opt, optIdx) => (
                         <div key={optIdx} className="flex gap-3 items-center">
                           {/* Option Badge A, B, C */}
-                          <div className="w-9 h-9 flex items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold select-none text-sm shrink-0">
+                          <div className="w-9 h-9 flex items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-500/15 text-indigo-900 dark:text-indigo-200 font-bold select-none text-sm shrink-0">
                             {opt.id}
                           </div>
 
@@ -442,24 +475,30 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                             type="text" 
                             value={opt.text}
                             onChange={(e) => updateOptionField(qIdx, optIdx, 'text', e.target.value)}
+                            disabled={isLocked}
                             placeholder="Option text"
-                            className="glass-input flex-1"
+                            className="glass-input flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
                           />
 
                           {/* Correct option toggle */}
-                          <label className="flex items-center gap-2 cursor-pointer select-none px-2 py-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                          <label className={`flex items-center gap-2 select-none px-2.5 py-1.5 rounded-lg border transition-all ${
+                            isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer hover:bg-black/5 dark:hover:bg-white/5'
+                          } ${opt.isCorrect ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-black/20'}`}>
                             <input 
                               type={q.input_type === 'MCQ' ? 'radio' : 'checkbox'}
                               name={`correct-choice-${qIdx}`}
                               checked={opt.isCorrect}
                               onChange={(e) => updateOptionField(qIdx, optIdx, 'isCorrect', e.target.checked)}
-                              className="custom-checkbox text-indigo-600 border-slate-400 dark:border-slate-700 focus:ring-indigo-500 rounded"
+                              disabled={isLocked}
+                              className="w-4 h-4 text-emerald-600 border-slate-400 dark:border-slate-600 focus:ring-emerald-500 rounded cursor-pointer disabled:opacity-60"
                             />
-                            <span className={`text-xs font-semibold ${opt.isCorrect ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>Correct</span>
+                            <span className={`text-xs font-bold tracking-wide ${opt.isCorrect ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                              Correct
+                            </span>
                           </label>
 
                           {/* Option Delete Button */}
-                          {q.options_config.length > 2 && (
+                          {!isLocked && q.options_config.length > 2 && (
                             <button 
                               type="button" 
                               onClick={() => removeOption(qIdx, optIdx)}
@@ -477,17 +516,19 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                     </div>
 
                     {/* Add option button using unified Button component */}
-                    <div className="pt-1">
-                      <Button 
-                        type="button" 
-                        variant="dashed"
-                        size="sm"
-                        onClick={() => addOption(qIdx)}
-                        leftIcon={<span className="text-sm font-bold">+</span>}
-                      >
-                        Add Option
-                      </Button>
-                    </div>
+                    {!isLocked && (
+                      <div className="pt-1">
+                        <Button 
+                          type="button" 
+                          variant="dashed"
+                          size="sm"
+                          onClick={() => addOption(qIdx)}
+                          leftIcon={<span className="text-sm font-bold">+</span>}
+                        >
+                          Add Option
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -495,43 +536,51 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
             ))}
 
             {/* Add Question Button */}
-            <div className="text-center py-6">
-              <Button 
-                type="button" 
-                variant="secondary"
-                size="md"
-                onClick={addQuestion}
-                leftIcon={
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                }
-              >
-                Add Another Question
-              </Button>
-            </div>
+            {!isLocked && (
+              <div className="text-center py-6">
+                <Button 
+                  type="button" 
+                  variant="secondary"
+                  size="md"
+                  onClick={addQuestion}
+                  leftIcon={
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  }
+                >
+                  Add Another Question
+                </Button>
+              </div>
+            )}
 
             {/* Sticky Save Footer */}
             <div className="fixed bottom-0 left-0 md:left-[240px] right-0 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800/40 p-5 z-40 flex justify-center transition-all duration-300">
-              <Button 
-                type="button" 
-                variant="primary"
-                size="lg"
-                disabled={isLoading}
-                isLoading={isLoading}
-                onClick={saveQuestions}
-                className="w-full max-w-[320px] shadow-lg shadow-[#FF6B35]/20"
-                rightIcon={
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                    <polyline points="17 21 17 13 7 13 7 21" />
-                    <polyline points="7 3 7 8 15 8" />
-                  </svg>
-                }
-              >
-                Save All Questions
-              </Button>
+              {isLocked ? (
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-6 py-2.5 rounded-xl border border-amber-500/30">
+                  <span>🔒 Questions Locked: Linked Course Has Active Student Enrollments</span>
+                </div>
+              ) : (
+                <Button 
+                  type="button" 
+                  variant="primary"
+                  size="lg"
+                  disabled={isLoading}
+                  isLoading={isLoading}
+                  onClick={saveQuestions}
+                  className="w-full max-w-[320px] shadow-lg shadow-[#FF6B35]/20"
+                  rightIcon={
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                      <polyline points="17 21 17 13 7 13 7 21" />
+                      <polyline points="7 3 7 8 15 8" />
+                    </svg>
+                  }
+                >
+                  Save All Questions
+                </Button>
+              )}
             </div>
 
           </div>

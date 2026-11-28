@@ -11,6 +11,7 @@ interface CourseDataTableProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   onToggleFeatured?: (course: Course) => void;
+  onPreviewJourney?: (course: Course) => void;
 }
 
 export const CourseDataTable: React.FC<CourseDataTableProps> = ({ 
@@ -19,7 +20,8 @@ export const CourseDataTable: React.FC<CourseDataTableProps> = ({
   page, 
   totalPages, 
   onPageChange,
-  onToggleFeatured 
+  onToggleFeatured,
+  onPreviewJourney
 }) => {
   if (isLoading) {
     return (
@@ -73,7 +75,36 @@ export const CourseDataTable: React.FC<CourseDataTableProps> = ({
                 <tr key={courseId} className="transition-colors hover:bg-black/5 dark:hover:bg-white/5 group">
                   <td className="p-4 font-semibold" style={{ color: 'var(--color-text-primary)' }}>{course.title}</td>
                   <td className="p-4 text-sm opacity-80" style={{ color: 'var(--color-text-primary)' }}>{categoryDisplay}</td>
-                  <td className="p-4 text-sm font-mono" style={{ color: 'var(--color-text-primary)' }}>${Number(course?.pricing?.regular_price || 0).toFixed(2)}</td>
+                  <td className="p-4 text-sm font-mono" style={{ color: 'var(--color-text-primary)' }}>
+                    {(() => {
+                      const regular = Number(course?.pricing?.regular_price ?? course?.price ?? 0);
+                      const discounted = course?.pricing?.discounted_price !== undefined && course?.pricing?.discounted_price !== null
+                        ? Number(course.pricing.discounted_price)
+                        : null;
+                      const isFree = course?.pricing?.is_free || regular === 0;
+
+                      if (isFree) {
+                        return <span className="font-bold text-emerald-600 dark:text-emerald-400">Free</span>;
+                      }
+
+                      if (discounted !== null && discounted < regular) {
+                        const pct = Math.round(((regular - discounted) / regular) * 100);
+                        return (
+                          <div className="flex flex-col">
+                            <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100">
+                              <span>₹{discounted.toLocaleString()}</span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 font-bold border border-emerald-500/20">
+                                {pct}% OFF
+                              </span>
+                            </div>
+                            <span className="text-xs line-through opacity-50">₹{regular.toLocaleString()}</span>
+                          </div>
+                        );
+                      }
+
+                      return <span className="font-bold">₹{regular.toLocaleString()}</span>;
+                    })()}
+                  </td>
                   <td className="p-4">
                     {(() => {
                       const status = course.status || (course.is_published ? 'published' : 'in_progress');
@@ -139,15 +170,27 @@ export const CourseDataTable: React.FC<CourseDataTableProps> = ({
                   </td>
                   <td className="p-4 text-sm opacity-80" style={{ color: 'var(--color-text-primary)' }}>{course.validity_days || 0} days</td>
                   <td className="p-4 text-right">
-                    <Link 
-                      href={`/admin/courses/create?id=${courseId}`}
-                      className="inline-flex items-center justify-center p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors opacity-40 group-hover:opacity-100"
-                      title="Edit Course"
-                    >
-                      <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                      </svg>
-                    </Link>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {onPreviewJourney && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewJourney(course)}
+                          className="inline-flex items-center justify-center p-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 transition-colors opacity-70 hover:opacity-100 cursor-pointer"
+                          title="Preview Candidate Learning Journey"
+                        >
+                          <span className="text-base">🗺️</span>
+                        </button>
+                      )}
+                      <Link 
+                        href={`/admin/courses/create?id=${courseId}`}
+                        className="inline-flex items-center justify-center p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors opacity-40 group-hover:opacity-100"
+                        title="Edit Course"
+                      >
+                        <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               );

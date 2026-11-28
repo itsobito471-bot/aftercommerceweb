@@ -371,8 +371,8 @@ export const getInfluencersFilter = async (q: string): Promise<{ success: boolea
 // 7. ASSESSMENT TEMPLATES
 // ==========================================
 
-export const getAssessmentTemplates = async (params = ''): Promise<{ success: boolean; data: any[] }> => {
-  const response = await adminApi.get<{ success: boolean; data: any[] }>(`/api/admin/assessments${params}`);
+export const getAssessmentTemplates = async (params = ''): Promise<{ success: boolean; data: any[]; meta?: { total: number; page: number; limit: number; totalPages: number } }> => {
+  const response = await adminApi.get<{ success: boolean; data: any[]; meta?: { total: number; page: number; limit: number; totalPages: number } }>(`/api/admin/assessments${params}`);
   return response.data;
 };
 
@@ -471,5 +471,10 @@ export const updateLearningUnit = async (id: string, data: Partial<LearningUnit>
 
 export const getCourseTree = async (id: string): Promise<{ success: boolean; data: any }> => {
   const response = await adminApi.get<{ success: boolean; data: any }>(`/api/admin/courses/${id}/tree`);
+  return response.data;
+};
+
+export const getCoursePriceHistory = async (id: string): Promise<{ success: boolean; count: number; current_pricing: any; data: any[] }> => {
+  const response = await adminApi.get<{ success: boolean; count: number; current_pricing: any; data: any[] }>(`/api/admin/courses/${id}/price-history`);
   return response.data;
 };

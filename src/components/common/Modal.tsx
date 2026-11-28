@@ -27,6 +27,7 @@ export interface ModalProps {
   secondaryAction?: ModalAction;
   showCloseButton?: boolean;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl';
+  zIndex?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -41,6 +42,7 @@ export const Modal: React.FC<ModalProps> = ({
   secondaryAction,
   showCloseButton = true,
   maxWidth = 'md',
+  zIndex = 'z-[100000]',
 }) => {
   const [mounted, setMounted] = useState(false);
 
@@ -179,7 +181,7 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   const modalBody = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className={`fixed inset-0 ${zIndex} flex items-center justify-center p-4 sm:p-6 overflow-y-auto`}>
       {/* Liquid Glass Backdrop with smooth blur */}
       <div 
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-md transition-opacity duration-300 animate-fade-in"

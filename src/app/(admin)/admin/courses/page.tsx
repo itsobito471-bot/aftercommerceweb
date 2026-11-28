@@ -10,6 +10,7 @@ import { Course } from '@/types/course';
 import { FeaturedCourseLog } from '@/types/admin-lms';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
+import { CandidateJourneyPreview } from '@/components/courses/CandidateJourneyPreview';
 
 /**
  * Universal Base64 Decode
@@ -55,6 +56,9 @@ function CourseCatalogContent() {
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
   const [featuredLogs, setFeaturedLogs] = useState<FeaturedCourseLog[]>([]);
   const [isLogsLoading, setIsLogsLoading] = useState(false);
+
+  // Candidate Journey Preview Modal state
+  const [previewCourse, setPreviewCourse] = useState<Course | null>(null);
 
   const handleOpenFeatureModal = (course: Course) => {
     setFeatureModalCourse(course);
@@ -194,6 +198,7 @@ function CourseCatalogContent() {
         totalPages={totalPages}
         onPageChange={handlePageChange}
         onToggleFeatured={handleOpenFeatureModal}
+        onPreviewJourney={(c) => setPreviewCourse(c)}
       />
 
       {/* ── 1. Featured Spotlight Confirmation Modal ── */}
@@ -324,6 +329,15 @@ function CourseCatalogContent() {
             )}
           </div>
         </Modal>
+      )}
+
+      {/* ── 3. Candidate Journey Preview Modal ── */}
+      {previewCourse && (
+        <CandidateJourneyPreview
+          course={previewCourse}
+          isOpen={Boolean(previewCourse)}
+          onClose={() => setPreviewCourse(null)}
+        />
       )}
     </div>
   );

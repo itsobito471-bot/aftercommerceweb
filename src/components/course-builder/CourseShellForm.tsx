@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Course, StructureMode, CourseStatus, Module, LearningUnitType } from '@/types/course';
-import { getCategories, getCategoryById, createCourseShell, updateCourseShell, toggleFeaturedCourse } from '@/services/adminApi';
+import { Course, StructureMode, CourseStatus, Module, LearningUnitType, PriceLogEntry } from '@/types/course';
+import { getCategories, getCategoryById, createCourseShell, updateCourseShell, toggleFeaturedCourse, getCoursePriceHistory } from '@/services/adminApi';
 import { useCharacterStore } from '@/store/useCharacterStore';
 import { QuillEditor } from '@/components/common/QuillEditor';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
+import { CandidateJourneyPreview } from '@/components/courses/CandidateJourneyPreview';
 
 interface CourseShellFormProps {
   initialData?: Partial<Course>;
@@ -98,6 +99,17 @@ export const validateCourseUnitsForPublication = (modules?: Module[]): { valid: 
           reason: 'Assignment unit requires task instructions or an attached assignment resource file.'
         });
       }
+    } else if (uType === 'ASSESSMENT' || unit.type === LearningUnitType.ASSESSMENT) {
+      const hasAssessmentId = Boolean(cData.assessment_id && String(cData.assessment_id).trim().length > 0);
+      if (!hasAssessmentId) {
+        errors.push({
+          unitId: unit.id,
+          moduleTitle: modTitle,
+          unitTitle,
+          type: 'ASSESSMENT',
+          reason: 'Assessment unit requires an assessment template to be selected.'
+        });
+      }
     }
   }
 
@@ -114,13 +126,30 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
     title: initialData?.title || '',
     category: !isHex(initialData?.category) && initialData?.category ? initialData.category : '',
     category_id: (initialData as any)?.category_id || (isHex(initialData?.category) ? initialData?.category : ''),
-    price: initialData?.price || 0,
+    price: initialData?.pricing?.regular_price ?? initialData?.price ?? 0,
     validity_days: initialData?.validity_days || 365,
     structure_mode: initialData?.structure_mode || StructureMode.LINEAR,
     status: (initialData as any)?.status || (initialData?.is_published ? CourseStatus.PUBLISHED : CourseStatus.IN_PROGRESS),
     is_published: initialData?.is_published || false,
     description: initialData?.description || '',
   });
+
+  // INR Discounted Price state
+  const [discountedPrice, setDiscountedPrice] = useState<number | string>(
+    initialData?.pricing?.discounted_price !== undefined && initialData?.pricing?.discounted_price !== null
+      ? initialData.pricing.discounted_price
+      : (initialData?.discounted_price !== undefined && initialData?.discounted_price !== null
+          ? initialData.discounted_price
+          : '')
+  );
+
+  // Price History Audit Log state
+  const [priceHistory, setPriceHistory] = useState<PriceLogEntry[]>(initialData?.price_history || []);
+  const [isPriceHistoryModalOpen, setIsPriceHistoryModalOpen] = useState(false);
+  const [isPriceHistoryLoading, setIsPriceHistoryLoading] = useState(false);
+
+  // Candidate Journey Preview Modal state
+  const [showCandidatePreview, setShowCandidatePreview] = useState(false);
 
   const [isFeatured, setIsFeatured] = useState<boolean>(Boolean(initialData?.is_featured));
   const [isFeatureLoading, setIsFeatureLoading] = useState(false);
@@ -143,6 +172,10 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
     if (initialData) {
       const initialCatId = (initialData as any)?.category_id || (isHex(initialData?.category) ? initialData?.category : '');
       const initialCatName = !isHex(initialData?.category) && initialData?.category ? initialData.category : '';
+      const resolvedPrice = initialData.pricing?.regular_price !== undefined ? initialData.pricing.regular_price : (initialData.price !== undefined ? initialData.price : 0);
+      const resolvedDiscount = initialData.pricing?.discounted_price !== undefined && initialData.pricing?.discounted_price !== null
+        ? initialData.pricing.discounted_price
+        : (initialData.discounted_price !== undefined && initialData.discounted_price !== null ? initialData.discounted_price : '');
 
       setFormData(prev => ({
         ...prev,
@@ -150,15 +183,23 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
         title: initialData.title !== undefined ? initialData.title : prev.title,
         category: initialCatName || prev.category,
         category_id: initialCatId || prev.category_id,
-        price: initialData.price !== undefined ? initialData.price : prev.price,
+        price: resolvedPrice,
         validity_days: initialData.validity_days !== undefined ? initialData.validity_days : prev.validity_days,
         structure_mode: initialData.structure_mode ?? prev.structure_mode,
         status: (initialData as any)?.status ?? (initialData?.is_published ? CourseStatus.PUBLISHED : prev.status ?? CourseStatus.IN_PROGRESS),
         is_published: initialData.is_published !== undefined ? initialData.is_published : prev.is_published,
         description: initialData.description !== undefined ? initialData.description : (prev.description || ''),
       }));
+      setDiscountedPrice(resolvedDiscount);
+
+      if (Array.isArray(initialData.price_history)) {
+        setPriceHistory(initialData.price_history);
+      }
+
       if ((initialData as any)?.issues_certificate !== undefined) {
-        setIssuesCertificate((initialData as any).issues_certificate);
+        setIssuesCertificate(Boolean((initialData as any).issues_certificate));
+      } else if ((initialData as any)?.is_certificate_enabled !== undefined) {
+        setIssuesCertificate(Boolean((initialData as any).is_certificate_enabled));
       }
     }
   }, [
@@ -168,12 +209,34 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
     initialData?.category, 
     (initialData as any)?.category_id,
     initialData?.price, 
+    initialData?.pricing?.regular_price,
+    initialData?.pricing?.discounted_price,
+    initialData?.discounted_price,
     initialData?.validity_days, 
     initialData?.structure_mode, 
     (initialData as any)?.status, 
     initialData?.is_published,
-    (initialData as any)?.issues_certificate
+    (initialData as any)?.issues_certificate,
+    (initialData as any)?.is_certificate_enabled
   ]);
+
+  const handleOpenPriceHistory = async () => {
+    setIsPriceHistoryModalOpen(true);
+    const courseId = initialData?.id || formData.id;
+    if (courseId && !courseId.startsWith('course-')) {
+      setIsPriceHistoryLoading(true);
+      try {
+        const res = await getCoursePriceHistory(courseId);
+        if (res.success && Array.isArray(res.data)) {
+          setPriceHistory(res.data);
+        }
+      } catch (err) {
+        console.warn('Could not fetch latest price history:', err);
+      } finally {
+        setIsPriceHistoryLoading(false);
+      }
+    }
+  };
 
   // --- Category Infinite Scroll State ---
   const [categories, setCategories] = useState<any[]>([]);
@@ -341,6 +404,22 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
     e.preventDefault();
     setPublishValidationError(null);
 
+    const regPrice = Number(formData.price || 0);
+    const discPriceNum = discountedPrice !== '' && discountedPrice !== null && !isNaN(Number(discountedPrice)) 
+      ? Number(discountedPrice) 
+      : null;
+
+    // Validate discount pricing constraints
+    if (discPriceNum !== null && discPriceNum >= regPrice) {
+      setErrorModalData({
+        title: 'Invalid Discount Pricing',
+        description: `Discounted price (₹${discPriceNum.toLocaleString('en-IN')}) cannot be equal to or greater than regular price (₹${regPrice.toLocaleString('en-IN')}). Please provide a lower discount price or leave the discount field empty.`
+      });
+      setPublishValidationError(`Discounted price (₹${discPriceNum}) must be strictly less than regular price (₹${regPrice}).`);
+      triggerCharacter('helper', 'Discounted price must be lower than the regular price.');
+      return;
+    }
+
     // Guard: Validate publish requirements on submit
     if (formData.status === CourseStatus.PUBLISHED) {
       const check = validateCourseUnitsForPublication(initialData?.modules);
@@ -365,10 +444,19 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
 
       const payload = {
         ...formData,
+        price: regPrice,
+        discounted_price: discPriceNum,
+        pricing: {
+          is_free: regPrice === 0,
+          regular_price: regPrice,
+          discounted_price: discPriceNum,
+          currency: 'INR'
+        },
         category_id: resolvedCategoryId,
         status: formData.status || CourseStatus.IN_PROGRESS,
         is_published: formData.status === CourseStatus.PUBLISHED,
-        issues_certificate: issuesCertificate
+        issues_certificate: Boolean(issuesCertificate),
+        is_certificate_enabled: Boolean(issuesCertificate)
       };
 
       let savedCourse;
@@ -384,6 +472,7 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
       const savedId = returnedCourse?._id || returnedCourse?.id || initialData?.id || '';
       const savedDescription = returnedCourse?.description !== undefined ? returnedCourse.description : (payload.description || '');
       const savedStatus = returnedCourse?.status || payload.status;
+      const savedCert = returnedCourse?.issues_certificate !== undefined ? Boolean(returnedCourse.issues_certificate) : Boolean(issuesCertificate);
       
       const populatedCat = typeof returnedCourse?.category_id === 'object' && returnedCourse?.category_id !== null ? returnedCourse.category_id : null;
       const savedCatName = populatedCat?.name || selectedCatDisplay;
@@ -397,7 +486,9 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
         category: savedCatName,
         category_id: savedCatId,
         description: savedDescription,
-        status: savedStatus
+        status: savedStatus,
+        issues_certificate: savedCert,
+        is_certificate_enabled: savedCert
       }));
 
       triggerCharacter('celebrating', 'Course shell successfully saved to the database!');
@@ -411,7 +502,9 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
           category: savedCatName,
           category_id: savedCatId,
           description: savedDescription,
-          status: savedStatus
+          status: savedStatus,
+          issues_certificate: savedCert,
+          is_certificate_enabled: savedCert
         });
       }
     } catch (error: any) {
@@ -523,21 +616,6 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
         </div>
 
         <div>
-          <label className={labelClass}>Price ($)</label>
-          <input
-            type="number"
-            name="price"
-            min="0"
-            step="0.01"
-            value={formData.price}
-            onChange={handleChange}
-            className={inputClass}
-            style={{ backgroundColor: 'var(--color-bg-elevated)', borderColor: 'var(--glass-border)' }}
-            required
-          />
-        </div>
-
-        <div>
           <label className={labelClass}>Validity Window (Days)</label>
           <input
             type="number"
@@ -547,9 +625,126 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
             onChange={handleChange}
             className={inputClass}
             style={{ backgroundColor: 'var(--color-bg-elevated)', borderColor: 'var(--glass-border)' }}
+            placeholder="e.g. 365"
             required
           />
         </div>
+      </div>
+
+      {/* ── COURSE PRICING & DISCOUNTS (INR ₹) ── */}
+      <div className="p-5 rounded-2xl border bg-black/5 dark:bg-white/5 space-y-4" style={{ borderColor: 'var(--glass-border)' }}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-base">💰</span>
+              <h3 className="text-sm font-bold uppercase tracking-wider font-mono">Course Pricing & Discounts (INR ₹)</h3>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                INR (₹) Standard
+              </span>
+            </div>
+            <p className="text-xs opacity-70 mt-1">
+              Configure course fees and optional discount rates in Indian Rupees (₹). Previous price revisions are logged for audit compliance.
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handleOpenPriceHistory}
+            leftIcon={<span>📜</span>}
+          >
+            {priceHistory.length > 0 ? `Price History (${priceHistory.length})` : 'Price Audit Logs'}
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={labelClass}>Regular Price (₹)</label>
+              <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">*Required</span>
+            </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold font-mono text-slate-400">
+                ₹
+              </span>
+              <input
+                type="number"
+                name="price"
+                min="0"
+                step="1"
+                value={formData.price}
+                onChange={handleChange}
+                className={`${inputClass} pl-8`}
+                style={{ backgroundColor: 'var(--color-bg-elevated)', borderColor: 'var(--glass-border)' }}
+                placeholder="e.g. 4999"
+                required
+              />
+            </div>
+            <p className="text-[11px] opacity-60 mt-1">Standard course enrollment price before any promotional discounts.</p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={labelClass}>Discounted Price (₹)</label>
+              <span className="text-[10px] font-mono opacity-60">Optional Promotion</span>
+            </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold font-mono text-slate-400">
+                ₹
+              </span>
+              <input
+                type="number"
+                name="discounted_price"
+                min="0"
+                step="1"
+                value={discountedPrice}
+                onChange={(e) => setDiscountedPrice(e.target.value)}
+                className={`${inputClass} pl-8`}
+                style={{ backgroundColor: 'var(--color-bg-elevated)', borderColor: 'var(--glass-border)' }}
+                placeholder="e.g. 2999"
+              />
+            </div>
+            <p className="text-[11px] opacity-60 mt-1">Leave empty if no discount is running. Must be strictly lower than regular price.</p>
+          </div>
+        </div>
+
+        {/* Real-time Discount Calculator / Alert Pill */}
+        {(() => {
+          const reg = Number(formData.price || 0);
+          const disc = discountedPrice !== '' && discountedPrice !== null && !isNaN(Number(discountedPrice)) ? Number(discountedPrice) : null;
+          
+          if (disc !== null && reg > 0) {
+            if (disc < reg) {
+              const savings = reg - disc;
+              const pct = Math.round((savings / reg) * 100);
+              return (
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+                  <div className="flex items-center gap-2 font-bold">
+                    <span>🏷️</span>
+                    <span>Candidate Price: ₹{disc.toLocaleString('en-IN')}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-extrabold border border-emerald-500/30">
+                      {pct}% OFF
+                    </span>
+                  </div>
+                  <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    Students save ₹{savings.toLocaleString('en-IN')} off regular ₹{reg.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              );
+            } else {
+              return (
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-400 font-semibold flex items-center gap-2">
+                  <span className="text-base shrink-0">⚠️</span>
+                  <span>
+                    Discounted price (₹{disc.toLocaleString('en-IN')}) cannot be equal to or higher than the regular price (₹{reg.toLocaleString('en-IN')}).
+                  </span>
+                </div>
+              );
+            }
+          }
+          return null;
+        })()}
       </div>
 
       {/* ── COURSE DESCRIPTION WITH QUILL RICH TEXT EDITOR ── */}
@@ -763,7 +958,17 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
         </div>
       )}
 
-      <div className="pt-6 flex justify-end">
+      <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <Button
+          type="button"
+          variant="outline"
+          size="md"
+          onClick={() => setShowCandidatePreview(true)}
+          leftIcon={<span className="text-base">🗺️</span>}
+        >
+          Preview Candidate Journey
+        </Button>
+
         <Button
           type="submit"
           variant="primary"
@@ -950,10 +1155,23 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="opacity-60 font-semibold">Price:</span>
-            <span className="font-mono font-bold text-sm text-indigo-500">
-              ${Number(formData.price || 0).toFixed(2)}
-            </span>
+            <span className="opacity-60 font-semibold">Pricing:</span>
+            <div className="text-right">
+              {discountedPrice && Number(discountedPrice) < Number(formData.price || 0) ? (
+                <div className="flex items-center gap-1.5 font-mono text-sm">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    ₹{Number(discountedPrice).toLocaleString('en-IN')}
+                  </span>
+                  <span className="line-through opacity-40 text-xs">
+                    ₹{Number(formData.price || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              ) : (
+                <span className="font-mono font-bold text-sm text-indigo-500">
+                  ₹{Number(formData.price || 0).toLocaleString('en-IN')}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -964,6 +1182,119 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
           </div>
         </div>
       </Modal>
+
+      {/* ── 4. PRICE HISTORY & AUDIT LOG MODAL ── */}
+      <Modal
+        isOpen={isPriceHistoryModalOpen}
+        onClose={() => setIsPriceHistoryModalOpen(false)}
+        title="Course Pricing History & Audit Log"
+        type="info"
+        description="Historical log of price changes, promotional discounts, and author timestamps."
+        primaryAction={{
+          label: "Close",
+          onClick: () => setIsPriceHistoryModalOpen(false),
+          variant: "secondary"
+        }}
+        maxWidth="xl"
+      >
+        <div className="space-y-4 pt-1">
+          {/* Current Pricing Summary */}
+          <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-indigo-700 dark:text-indigo-300 block mb-0.5">
+                Current Active Pricing
+              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
+                  ₹{Number(discountedPrice || formData.price || 0).toLocaleString('en-IN')}
+                </span>
+                {discountedPrice && Number(discountedPrice) < Number(formData.price || 0) && (
+                  <span className="text-sm font-mono line-through text-slate-400">
+                    ₹{Number(formData.price || 0).toLocaleString('en-IN')}
+                  </span>
+                )}
+                {discountedPrice && Number(discountedPrice) < Number(formData.price || 0) && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    {Math.round(((Number(formData.price) - Number(discountedPrice)) / Number(formData.price)) * 100)}% OFF
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-xs text-slate-500 block">Currency Standard</span>
+              <strong className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200">INR (₹)</strong>
+            </div>
+          </div>
+
+          {/* Logs Table / List */}
+          {isPriceHistoryLoading ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
+              <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs">Fetching price audit logs...</span>
+            </div>
+          ) : priceHistory.length === 0 ? (
+            <div className="py-10 text-center text-xs opacity-60">
+              No historical price modifications recorded yet for this course. Initial setup price is active.
+            </div>
+          ) : (
+            <div className="border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-white/5 max-h-80 overflow-y-auto">
+              {priceHistory.map((log: any, idx: number) => {
+                const dateStr = log.changed_at 
+                  ? new Date(log.changed_at).toLocaleString('en-IN', { 
+                      day: 'numeric', 
+                      month: 'short', 
+                      year: 'numeric', 
+                      hour: '2-digit', 
+                      minute: '2-digit' 
+                    })
+                  : 'N/A';
+                return (
+                  <div key={log._id || idx} className="p-3.5 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">
+                          ₹{Number(log.regular_price || 0).toLocaleString('en-IN')}
+                        </span>
+                        {log.discounted_price !== null && log.discounted_price !== undefined && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-mono">
+                            Disc: ₹{Number(log.discounted_price).toLocaleString('en-IN')}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-slate-400">•</span>
+                        <span className="text-slate-500 font-mono text-[11px]">{dateStr}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {log.reason || 'Price adjustment'}
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 block">Changed By</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        {log.changed_by_name || log.changed_by?.name || log.changed_by?.email || 'Store Admin'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* ── 5. CANDIDATE JOURNEY PREVIEW (STUDENT VIEW) ── */}
+      {showCandidatePreview && (
+        <CandidateJourneyPreview
+          course={{
+            ...formData,
+            id: initialData?.id || formData.id || 'preview-course',
+            title: formData.title || 'Untitled Course',
+            modules: initialData?.modules || []
+          } as Course}
+          isOpen={showCandidatePreview}
+          onClose={() => setShowCandidatePreview(false)}
+        />
+      )}
     </form>
   );
 };

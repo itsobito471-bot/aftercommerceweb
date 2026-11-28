@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getAssessmentTemplateById, createAssessmentTemplate, updateAssessmentTemplate } from '@/services/adminApi';
 import { useCharacterStore } from '@/store/characterStore';
+import { Button } from '@/components/common/Button';
 
 export default function AssessmentTemplateFormPage({ params }: { params: { id?: string[] } }) {
   const router = useRouter();
@@ -17,6 +18,8 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
   const [type, setType] = useState<'QUIZ' | 'SURVEY'>('QUIZ');
   const [durationMinutes, setDurationMinutes] = useState<number>(0);
   const [passingScore, setPassingScore] = useState<number | ''>('');
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockReason, setLockReason] = useState<string | null>(null);
 
   // UI State
   const [isFetching, setIsFetching] = useState(false);
@@ -52,6 +55,8 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
           setType(template.type || 'QUIZ');
           setDurationMinutes(template.duration_minutes || 0);
           setPassingScore(template.passing_score !== undefined && template.passing_score !== null ? template.passing_score : '');
+          setIsLocked(Boolean(template.is_locked));
+          setLockReason(template.lock_reason || null);
         }
       } catch (err) {
         console.error('Failed to load assessment template details', err);
@@ -68,6 +73,11 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
   // Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isLocked) {
+      speak('Notice: This template is locked because the course has enrolled students.', 4000);
+      return;
+    }
 
     setTouched({ title: true, passingScore: true });
 
@@ -165,6 +175,18 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
 
         {!isFetching && (
           <form onSubmit={handleSubmit} className="space-y-6">
+            {isLocked && (
+              <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 flex items-start gap-3">
+                <span className="text-xl shrink-0">🔒</span>
+                <div className="flex-1">
+                  <p className="font-bold text-xs uppercase tracking-wider font-mono">Template Settings Locked</p>
+                  <p className="text-xs mt-0.5 leading-relaxed">
+                    {lockReason || 'This template is linked to an enrolled/purchased course. Editing configurations is locked to protect student evaluation integrity.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="form-grid">
               
               {/* Input 1: Title */}
@@ -175,8 +197,9 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   onBlur={() => handleBlur('title')}
+                  disabled={isLocked}
                   placeholder="e.g., Module 1 Basics Quiz"
-                  className="glass-input" 
+                  className="glass-input disabled:opacity-60 disabled:cursor-not-allowed" 
                   autoComplete="off"
                   spellCheck="false"
                 />
@@ -191,7 +214,8 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
                 <select 
                   value={type}
                   onChange={(e) => setType(e.target.value as 'QUIZ' | 'SURVEY')}
-                  className="glass-select"
+                  disabled={isLocked}
+                  className="glass-select disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <option value="QUIZ">Quiz (Graded)</option>
                   <option value="SURVEY">Survey (Ungraded)</option>
@@ -210,7 +234,8 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
                   min={0}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Math.max(0, Number(e.target.value)))}
-                  className="glass-input" 
+                  disabled={isLocked}
+                  className="glass-input disabled:opacity-60 disabled:cursor-not-allowed" 
                 />
                 <span className="helper-text select-none">
                   Leave as 0 for unlimited time.
@@ -227,8 +252,8 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
                   value={passingScore}
                   onChange={(e) => setPassingScore(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))}
                   onBlur={() => handleBlur('passingScore')}
-                  disabled={type === 'SURVEY'}
-                  className="glass-input disabled:opacity-50 disabled:cursor-not-allowed" 
+                  disabled={type === 'SURVEY' || isLocked}
+                  className="glass-input disabled:opacity-60 disabled:cursor-not-allowed" 
                   placeholder={type === 'SURVEY' ? 'N/A' : 'e.g. 70'}
                 />
                 {touched.passingScore && type === 'QUIZ' && passingScore !== '' && (passingScore < 0 || passingScore > 100) && (
@@ -246,18 +271,37 @@ export default function AssessmentTemplateFormPage({ params }: { params: { id?: 
             <hr className="form-divider border-slate-800/40 my-6" />
 
             {/* Form Actions */}
-            <div className="form-actions select-none">
-              <button 
-                type="submit" 
-                disabled={isLoading}
-                className="btn-primary submit-btn"
-              >
-                <span>Save & Continue to Questions</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                  <polyline points="12 5 19 12 12 19"></polyline>
-                </svg>
-              </button>
+            <div className="form-actions select-none flex items-center justify-between gap-4">
+              {isLocked ? (
+                <div className="flex items-center gap-3">
+                  <Button
+                    variant="secondary"
+                    href={`/admin/assessment-templates/${templateId}/builder`}
+                    rightIcon={<span>➔</span>}
+                  >
+                    View Questions (Locked)
+                  </Button>
+                  <span className="text-xs text-amber-700 dark:text-amber-400 font-semibold">
+                    🔒 Editing disabled because course has student enrollments
+                  </span>
+                </div>
+              ) : (
+                <Button 
+                  type="submit" 
+                  variant="primary"
+                  size="md"
+                  disabled={isLoading}
+                  isLoading={isLoading}
+                  rightIcon={
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                      <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                  }
+                >
+                  Save & Continue to Questions
+                </Button>
+              )}
             </div>
 
           </form>

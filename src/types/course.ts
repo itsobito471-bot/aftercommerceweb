@@ -74,6 +74,17 @@ export enum CourseStatus {
   PAUSED = 'paused'
 }
 
+export interface PriceLogEntry {
+  _id?: string;
+  regular_price: number;
+  discounted_price?: number | null;
+  currency?: string;
+  changed_by?: any;
+  changed_by_name?: string;
+  changed_at: string;
+  reason?: string;
+}
+
 export interface Course {
   id: string;
   _id?: string;
@@ -83,6 +94,7 @@ export interface Course {
   category: string;
   category_id?: string;
   price: number;
+  discounted_price?: number | null;
   validity_days: number;
   structure_mode: StructureMode;
   is_published: boolean;
@@ -91,10 +103,16 @@ export interface Course {
   featured_by?: any;
   thumbnail_url?: string;
   modules?: Module[];
+  issues_certificate?: boolean;
+  is_certificate_enabled?: boolean;
+  certificate_template_id?: string | null;
   pricing?: {
     is_free?: boolean;
     regular_price?: number;
+    discounted_price?: number | null;
+    currency?: string;
     inr?: number;
     usd?: number;
   };
+  price_history?: PriceLogEntry[];
 }
