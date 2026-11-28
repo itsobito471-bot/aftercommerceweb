@@ -275,8 +275,16 @@ export default function OnboardingPage() {
                 router.replace('/admin');
                 return;
               } else {
-                // Student user with active session: revert to student dashboard / home
-                router.replace('/');
+                // Check if user came with a specific course to enroll in
+                const urlParams = new URLSearchParams(window.location.search);
+                const pendingCourseId = urlParams.get('courseId');
+                if (pendingCourseId) {
+                  router.replace(`/courses/${pendingCourseId}/payment`);
+                  return;
+                }
+                // If clicked "Get Started" from landing page, let them select category then course!
+                setPhase('category');
+                setIsVerifyingSession(false);
                 return;
               }
             }
@@ -405,8 +413,17 @@ export default function OnboardingPage() {
     }
   };
 
-  // Check category count rule
+  // Check category count rule or pending course enrollment
   const handlePostAuthTransition = () => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pendingCourseId = urlParams.get('courseId');
+      if (pendingCourseId) {
+        router.push(`/courses/${pendingCourseId}/payment`);
+        return;
+      }
+    }
+
     if (categories.length === 1) {
       const singleCat = categories[0];
       setSelectedCategoryId(singleCat._id);
@@ -1459,8 +1476,9 @@ export default function OnboardingPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      alert('Order gateway initialized! Securing admission slot...');
-                      router.push('/');
+                      if (selectedCourse?._id) {
+                        router.push(`/courses/${selectedCourse._id}/payment`);
+                      }
                     }}
                     className="flex-1 sm:flex-none px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
                   >

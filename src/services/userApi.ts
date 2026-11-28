@@ -278,3 +278,29 @@ export const getStudentProgress = async (): Promise<{ success: boolean; data: an
   const response = await userApi.get<{ success: boolean; data: any; enrollments: any[] }>('/api/public/courses/my-progress');
   return response.data;
 };
+
+/**
+ * Enroll student in course with payment details
+ */
+export const enrollInCourse = async (
+  courseId: string,
+  paymentData?: {
+    order_id?: string;
+    payment_id?: string;
+    amount?: number;
+    payment_method?: string;
+  }
+): Promise<{
+  success: boolean;
+  message: string;
+  enrollment?: any;
+  order?: any;
+}> => {
+  const response = await userApi.post<{
+    success: boolean;
+    message: string;
+    enrollment?: any;
+    order?: any;
+  }>(`/api/public/courses/${encodeURIComponent(courseId)}/enroll`, paymentData || {});
+  return response.data;
+};
