@@ -3,21 +3,39 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import leaderImg from '@/assets/images/leader-featured.png';
-import { getFeaturedPublicCourse } from '@/services/userApi';
+import { getFeaturedPublicCourse, getStudentProgress } from '@/services/userApi';
 
 export default function FeaturedProgram() {
   const sectionRef = useRef<HTMLElement>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [featuredCourse, setFeaturedCourse] = useState<any | null>(null);
+  const [isEnrolled, setIsEnrolled] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadFeatured() {
       try {
-        const res = await getFeaturedPublicCourse();
+        const [res, progressRes] = await Promise.all([
+          getFeaturedPublicCourse(),
+          getStudentProgress().catch(() => null)
+        ]);
+
         if (isMounted && res.success && res.data) {
           setFeaturedCourse(res.data);
+          const fCourseId = res.data._id;
+          let enrolled = Boolean(res.data.is_enrolled);
+          if (progressRes && progressRes.success && Array.isArray(progressRes.enrollments)) {
+            const enrolledIds = new Set(
+              progressRes.enrollments
+                .filter((e: any) => e.status === 'ACTIVE')
+                .map((e: any) => e.course?._id || e.course?.id || e.course_id)
+            );
+            if (enrolledIds.has(fCourseId)) {
+              enrolled = true;
+            }
+          }
+          setIsEnrolled(enrolled);
         }
       } catch (err) {
         console.warn('Failed to load featured course:', err);
@@ -82,14 +100,25 @@ export default function FeaturedProgram() {
             {/* Left Column: Information & Actions */}
             <div className="relative z-10 flex-1 max-w-2xl">
               {/* Top Badge with Staggered Entrance */}
-              <div 
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-white font-mono text-[11px] font-bold uppercase tracking-wider mb-4 sm:mb-6 transition-all duration-700 delay-100 ${
-                  isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-[#FF6B35] animate-pulse" />
-                <span>{categoryName}</span>
-              </div>
+              {isEnrolled ? (
+                <div 
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 backdrop-blur-sm text-emerald-200 font-mono text-[11px] font-bold uppercase tracking-wider mb-4 sm:mb-6 transition-all duration-700 delay-100 ${
+                    isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>ACTIVE EXPEDITION • ENROLLED</span>
+                </div>
+              ) : (
+                <div 
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm text-white font-mono text-[11px] font-bold uppercase tracking-wider mb-4 sm:mb-6 transition-all duration-700 delay-100 ${
+                    isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#FF6B35] animate-pulse" />
+                  <span>{categoryName}</span>
+                </div>
+              )}
 
               {/* Title with Staggered Entrance */}
               <h2 
@@ -115,13 +144,23 @@ export default function FeaturedProgram() {
                   isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
                 }`}
               >
-                <Link
-                  href={courseId ? `/onboarding?courseId=${courseId}` : '/onboarding'}
-                  className="inline-flex items-center justify-center gap-2 px-7 sm:px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-sm shadow-[0_8px_25px_rgba(255,107,53,0.35)] hover:shadow-[0_10px_30px_rgba(255,107,53,0.5)] transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-                >
-                  <span>Enroll now</span>
-                  <span className="font-bold">→</span>
-                </Link>
+                {isEnrolled ? (
+                  <Link
+                    href={`/learn/${courseId}`}
+                    className="inline-flex items-center justify-center gap-2 px-7 sm:px-8 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold text-sm shadow-[0_8px_25px_rgba(16,185,129,0.35)] hover:shadow-[0_10px_30px_rgba(16,185,129,0.5)] transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                  >
+                    <span>Continue Expedition</span>
+                    <span className="font-bold">→</span>
+                  </Link>
+                ) : (
+                  <Link
+                    href={courseId ? `/onboarding?courseId=${courseId}` : '/onboarding'}
+                    className="inline-flex items-center justify-center gap-2 px-7 sm:px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-sm shadow-[0_8px_25px_rgba(255,107,53,0.35)] hover:shadow-[0_10px_30px_rgba(255,107,53,0.5)] transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                  >
+                    <span>Enroll now</span>
+                    <span className="font-bold">→</span>
+                  </Link>
+                )}
 
                 {courseId ? (
                   <Link

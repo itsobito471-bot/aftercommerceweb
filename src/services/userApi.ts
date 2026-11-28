@@ -257,6 +257,7 @@ export const getPublicCoursePreview = async (
   status: string;
   has_setup: boolean;
   is_enrolled?: boolean;
+  completed_unit_ids?: string[];
   message?: string;
   data: any;
 }> => {
@@ -265,6 +266,7 @@ export const getPublicCoursePreview = async (
     status: string;
     has_setup: boolean;
     is_enrolled?: boolean;
+    completed_unit_ids?: string[];
     message?: string;
     data: any;
   }>(`/api/public/courses/${encodeURIComponent(courseId)}/preview`);
@@ -302,5 +304,36 @@ export const enrollInCourse = async (
     enrollment?: any;
     order?: any;
   }>(`/api/public/courses/${encodeURIComponent(courseId)}/enroll`, paymentData || {});
+  return response.data;
+};
+
+/**
+ * Record a learning unit as completed for the enrolled student
+ */
+export const completeCourseUnit = async (
+  courseId: string,
+  unitId: string
+): Promise<{
+  success: boolean;
+  message: string;
+  data?: {
+    completed_unit_ids: string[];
+    progress: number;
+    completedNodes: number;
+    totalNodes: number;
+    last_accessed_unit_id?: string;
+  };
+}> => {
+  const response = await userApi.post<{
+    success: boolean;
+    message: string;
+    data?: {
+      completed_unit_ids: string[];
+      progress: number;
+      completedNodes: number;
+      totalNodes: number;
+      last_accessed_unit_id?: string;
+    };
+  }>(`/api/public/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(unitId)}/complete`);
   return response.data;
 };

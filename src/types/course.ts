@@ -106,6 +106,10 @@ export interface Course {
   issues_certificate?: boolean;
   is_certificate_enabled?: boolean;
   certificate_template_id?: string | null;
+  is_locked?: boolean;
+  is_enrolled?: boolean;
+  lock_reason?: string | null;
+  enrolled_count?: number;
   pricing?: {
     is_free?: boolean;
     regular_price?: number;

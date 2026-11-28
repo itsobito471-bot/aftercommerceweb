@@ -19,6 +19,15 @@ import {
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
+function stripHtmlToText(rawHtml?: string): string {
+  if (!rawHtml) return '';
+  return rawHtml
+    .replace(/<span\s+class="ql-ui"[^>]*><\/span>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 type AuthMode = 'register' | 'login';
 type OnboardingPhase = 'auth' | 'category' | 'course_selection' | 'course_single';
 
@@ -40,6 +49,8 @@ interface CourseItem {
   _id: string;
   title: string;
   description?: string;
+  status?: string;
+  is_published?: boolean;
   category_id?: { _id: string; name: string } | string;
   price?: number;
   sale_price?: number;
@@ -275,11 +286,16 @@ export default function OnboardingPage() {
                 router.replace('/admin');
                 return;
               } else {
-                // Check if user came with a specific course to enroll in
+                // Check if user came with a specific course to enroll in or view
                 const urlParams = new URLSearchParams(window.location.search);
                 const pendingCourseId = urlParams.get('courseId');
+                const redirectParam = urlParams.get('redirect');
                 if (pendingCourseId) {
-                  router.replace(`/courses/${pendingCourseId}/payment`);
+                  if (redirectParam === 'payment') {
+                    router.replace(`/courses/${pendingCourseId}/payment`);
+                  } else {
+                    router.replace(`/learn/${pendingCourseId}`);
+                  }
                   return;
                 }
                 // If clicked "Get Started" from landing page, let them select category then course!
@@ -321,13 +337,28 @@ export default function OnboardingPage() {
             (cat: CategoryItem) => cat.is_active !== false && (cat.courseCount || 0) > 0
           );
           if (activeWithCourses.length > 0) {
-            const enriched = activeWithCourses.map((cat: CategoryItem, idx: number) => ({
-              ...cat,
-              routeCode: cat.routeCode || cat.slug?.toUpperCase() || cat.name.split(' ').map((w: string) => w[0]).join('').slice(0, 4).toUpperCase() || `R0${idx + 1}`,
-              gateCode: cat.gateCode || `Gate ${String.fromCharCode(65 + idx)}-0${idx + 4}`,
-              trackTag: cat.trackTag || (idx % 2 === 0 ? '▲ Track: Direct' : 'Track: Corporate'),
-              tierTag: cat.tierTag || (idx === 0 ? 'TIER 1 EXPEDITION' : 'ACCREDITED')
-            }));
+            const enriched = activeWithCourses.map((cat: CategoryItem, idx: number) => {
+              // Generate clean 1-letter or concise acronym code (e.g., "Finance" -> "F", "Commerce" -> "C")
+              let code = '';
+              if (cat.routeCode && cat.routeCode.length <= 3) {
+                code = cat.routeCode.toUpperCase();
+              } else {
+                const words = (cat.name || '').trim().split(/\s+/);
+                if (words.length > 1) {
+                  code = words.map((w: string) => w[0]).join('').slice(0, 3).toUpperCase();
+                } else {
+                  code = (cat.name || 'C').charAt(0).toUpperCase();
+                }
+              }
+
+              return {
+                ...cat,
+                routeCode: code || `R0${idx + 1}`,
+                gateCode: cat.gateCode || `Gate ${String.fromCharCode(65 + idx)}-0${idx + 4}`,
+                trackTag: cat.trackTag || (idx % 2 === 0 ? '▲ Track: Direct' : 'Track: Corporate'),
+                tierTag: cat.tierTag || (idx === 0 ? 'TIER 1 EXPEDITION' : 'ACCREDITED')
+              };
+            });
             setCategories(enriched);
             setSelectedCategoryId(enriched[0]._id);
           } else {
@@ -418,8 +449,13 @@ export default function OnboardingPage() {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const pendingCourseId = urlParams.get('courseId');
+      const redirectParam = urlParams.get('redirect');
       if (pendingCourseId) {
-        router.push(`/courses/${pendingCourseId}/payment`);
+        if (redirectParam === 'payment') {
+          router.push(`/courses/${pendingCourseId}/payment`);
+        } else {
+          router.push(`/learn/${pendingCourseId}`);
+        }
         return;
       }
     }
@@ -1128,23 +1164,25 @@ export default function OnboardingPage() {
                     </div>
 
                     {/* Right Tear-off Stub */}
-                    <div className="w-24 sm:w-28 p-3 sm:p-4 bg-slate-50/70 flex flex-col items-center justify-between text-center select-none">
-                      <div className="font-mono text-[9px] text-slate-400 font-bold uppercase">
+                    <div className="w-24 sm:w-28 p-3 sm:p-4 bg-slate-50/70 flex flex-col items-center justify-between text-center select-none shrink-0 overflow-hidden">
+                      <div className="font-mono text-[9px] text-slate-400 font-bold uppercase truncate max-w-full">
                         ROUTE
-                        <span className="block text-[8px] text-slate-600 font-semibold">{routeNumber}</span>
+                        <span className="block text-[8px] text-slate-600 font-semibold truncate">{routeNumber}</span>
                       </div>
                       
-                      <div className="my-auto">
-                        <span className="font-black text-2xl sm:text-3xl font-mono text-[#2B4788] tracking-wider block">
-                          {cat.routeCode || 'CA'}
+                      <div className="my-auto w-full px-1">
+                        <span className={`font-black font-mono text-[#2B4788] tracking-wider block truncate max-w-full ${
+                          (cat.routeCode || '').length > 2 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'
+                        }`}>
+                          {cat.routeCode || 'C'}
                         </span>
-                        <span className="font-mono text-[9px] text-slate-500 font-semibold block mt-0.5">
+                        <span className="font-mono text-[9px] text-slate-500 font-semibold block mt-0.5 truncate max-w-full">
                           {cat.gateCode || 'Gate A-12'}
                         </span>
                       </div>
 
                       {/* Realistic Barcode */}
-                      <div className="w-full flex items-center justify-center gap-[2px] opacity-70">
+                      <div className="w-full flex items-center justify-center gap-[2px] opacity-70 shrink-0">
                         <span className="w-[2px] h-6 bg-slate-800" />
                         <span className="w-[3px] h-6 bg-slate-800" />
                         <span className="w-[1px] h-6 bg-slate-800" />
@@ -1357,16 +1395,26 @@ export default function OnboardingPage() {
                           <span className="text-xs text-slate-400 font-mono">• {durationDisplay}</span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCourse(course);
-                            setPhase('course_single');
-                          }}
-                          className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] text-white font-bold text-xs shadow-md hover:shadow-lg transition-all cursor-pointer whitespace-nowrap text-center"
-                        >
-                          Continue Expedition →
-                        </button>
+                        {course.status === 'coming_soon' ? (
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/courses/${course._id}/preview`)}
+                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer whitespace-nowrap text-center"
+                          >
+                            Preview Track →
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCourse(course);
+                              setPhase('course_single');
+                            }}
+                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] text-white font-bold text-xs shadow-md hover:shadow-lg transition-all cursor-pointer whitespace-nowrap text-center"
+                          >
+                            Continue Expedition →
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1394,19 +1442,34 @@ export default function OnboardingPage() {
           <div className="w-full max-w-3xl mx-auto flex flex-col items-center animate-fade-in">
             <div className="w-full rounded-3xl bg-white border border-slate-200 shadow-xl p-6 sm:p-10 relative overflow-hidden">
               <div className="flex items-center justify-between gap-3 mb-4">
-                <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2B4788] font-mono text-xs font-bold uppercase tracking-wider">
-                  DIRECT ENROLLMENT CLEARANCE
-                </span>
-                <span className="font-mono text-xs font-bold text-emerald-600">
-                  INSTANT ADMISSION
-                </span>
+                {selectedCourse.status === 'coming_soon' ? (
+                  <>
+                    <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300 font-mono text-xs font-bold uppercase tracking-wider">
+                      PREVIEW MODE • CURRICULUM IN PREPARATION
+                    </span>
+                    <span className="font-mono text-xs font-bold text-amber-600">
+                      COMING SOON
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2B4788] font-mono text-xs font-bold uppercase tracking-wider">
+                      DIRECT ENROLLMENT CLEARANCE
+                    </span>
+                    <span className="font-mono text-xs font-bold text-emerald-600">
+                      INSTANT ADMISSION
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1A1A2E] leading-tight font-['Poppins',sans-serif]">
                 {selectedCourse.title}
               </h1>
               <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-                {selectedCourse.description || 'Comprehensive curriculum with hands-on real-world financial systems training and executive mentorship.'}
+                {selectedCourse.description 
+                  ? stripHtmlToText(selectedCourse.description) 
+                  : 'Comprehensive curriculum with hands-on real-world financial systems training and executive mentorship.'}
               </p>
 
               {/* Course Highlights Grid */}
@@ -1425,7 +1488,9 @@ export default function OnboardingPage() {
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                   <span className="block text-slate-400 text-[10px]">STATUS</span>
-                  <span className="font-bold text-emerald-600">OPEN REGISTRATION</span>
+                  <span className={`font-bold ${selectedCourse.status === 'coming_soon' ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    {selectedCourse.status === 'coming_soon' ? 'COMING SOON' : 'OPEN REGISTRATION'}
+                  </span>
                 </div>
               </div>
 
@@ -1434,27 +1499,33 @@ export default function OnboardingPage() {
                 <div>
                   <span className="text-xs text-slate-400 block font-mono">ADMISSION INVESTMENT</span>
                   <div className="flex items-baseline gap-2">
-                    {(() => {
-                      const finalPrice = selectedCourse.pricing?.discounted_price ?? selectedCourse.pricing?.regular_price ?? selectedCourse.price ?? 0;
-                      const hasDiscount = Boolean(selectedCourse.pricing?.discounted_price && selectedCourse.pricing?.regular_price && selectedCourse.pricing.regular_price > selectedCourse.pricing.discounted_price);
-                      return (
-                        <>
-                          <span className="text-2xl sm:text-3xl font-black text-[#1A1A2E] font-['Poppins',sans-serif]">
-                            {finalPrice > 0 ? `₹${finalPrice.toLocaleString()}` : 'Free Admission'}
-                          </span>
-                          {hasDiscount && (
-                            <>
-                              <span className="text-xs text-slate-400 line-through">
-                                ₹{selectedCourse.pricing!.regular_price!.toLocaleString()}
-                              </span>
-                              <span className="text-xs font-bold text-emerald-600">
-                                {Math.round(((selectedCourse.pricing!.regular_price! - selectedCourse.pricing!.discounted_price!) / selectedCourse.pricing!.regular_price!) * 100)}% OFF
-                              </span>
-                            </>
-                          )}
-                        </>
-                      );
-                    })()}
+                    {selectedCourse.status === 'coming_soon' ? (
+                      <span className="text-xl sm:text-2xl font-bold text-amber-700 font-mono">
+                        Launching Soon
+                      </span>
+                    ) : (
+                      (() => {
+                        const finalPrice = selectedCourse.pricing?.discounted_price ?? selectedCourse.pricing?.regular_price ?? selectedCourse.price ?? 0;
+                        const hasDiscount = Boolean(selectedCourse.pricing?.discounted_price && selectedCourse.pricing?.regular_price && selectedCourse.pricing.regular_price > selectedCourse.pricing.discounted_price);
+                        return (
+                          <>
+                            <span className="text-2xl sm:text-3xl font-black text-[#1A1A2E] font-['Poppins',sans-serif]">
+                              {finalPrice > 0 ? `₹${finalPrice.toLocaleString()}` : 'Free Admission'}
+                            </span>
+                            {hasDiscount && (
+                              <>
+                                <span className="text-xs text-slate-400 line-through">
+                                  ₹{selectedCourse.pricing!.regular_price!.toLocaleString()}
+                                </span>
+                                <span className="text-xs font-bold text-emerald-600">
+                                  {Math.round(((selectedCourse.pricing!.regular_price! - selectedCourse.pricing!.discounted_price!) / selectedCourse.pricing!.regular_price!) * 100)}% OFF
+                                </span>
+                              </>
+                            )}
+                          </>
+                        );
+                      })()
+                    )}
                   </div>
                 </div>
 
@@ -1473,17 +1544,31 @@ export default function OnboardingPage() {
                     ← Back
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedCourse?._id) {
-                        router.push(`/courses/${selectedCourse._id}/payment`);
-                      }
-                    }}
-                    className="flex-1 sm:flex-none px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-                  >
-                    PROCEED TO PAYMENT →
-                  </button>
+                  {selectedCourse.status === 'coming_soon' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedCourse?._id) {
+                          router.push(`/courses/${selectedCourse._id}/preview`);
+                        }
+                      }}
+                      className="flex-1 sm:flex-none px-7 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer text-center"
+                    >
+                      PREVIEW CURRICULUM →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedCourse?._id) {
+                          router.push(`/courses/${selectedCourse._id}/payment`);
+                        }
+                      }}
+                      className="flex-1 sm:flex-none px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                    >
+                      PROCEED TO PAYMENT →
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

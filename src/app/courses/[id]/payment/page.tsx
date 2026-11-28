@@ -187,7 +187,7 @@ export default function CoursePaymentPage() {
 
       <Navbar />
 
-      <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+      <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-24">
         {/* Breadcrumb Navigation */}
         <div className="flex items-center gap-2 mb-6 text-xs sm:text-sm font-medium text-slate-500">
           <Link href="/courses" className="hover:text-[#2B4788] transition-colors">
@@ -636,7 +636,7 @@ export default function CoursePaymentPage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => router.push(`/onboarding?courseId=${courseId}`)}
+                onClick={() => router.push(`/learn/${courseId}`)}
                 className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#2B4788] to-[#1E3494] hover:opacity-95 text-white font-extrabold text-sm shadow-lg hover:shadow-xl transition-all cursor-pointer"
               >
                 Launch Course Curriculum →

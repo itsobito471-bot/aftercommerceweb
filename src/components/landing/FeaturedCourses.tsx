@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getPublicCourses } from '@/services/userApi';
+import { getPublicCourses, getStudentProgress } from '@/services/userApi';
 
 interface CourseItem {
   id: string;
@@ -14,6 +14,7 @@ interface CourseItem {
   nodes: number;
   price: string;
   status?: string;
+  isEnrolled?: boolean;
 }
 
 const DEFAULT_COURSES: CourseItem[] = [
@@ -101,7 +102,17 @@ export default function FeaturedCourses() {
 
     async function fetchCatalogCourses() {
       try {
-        const res = await getPublicCourses();
+        const [res, progressRes] = await Promise.all([
+          getPublicCourses(),
+          getStudentProgress().catch(() => null)
+        ]);
+
+        const enrolledIds = new Set(
+          (progressRes?.enrollments || [])
+            .filter((e: any) => e.status === 'ACTIVE')
+            .map((e: any) => e.course?._id || e.course?.id || e.course_id)
+        );
+
         if (isMounted && res.success && Array.isArray(res.data) && res.data.length > 0) {
           const mapped: CourseItem[] = res.data.map((c: any, idx: number) => {
             const regPrice = c.pricing?.regular_price ?? c.price ?? 0;
@@ -125,7 +136,8 @@ export default function FeaturedCourses() {
               duration: c.validity_days ? `${c.validity_days} Days Access` : (isComingSoon ? 'Launching Soon' : '120 mins'),
               nodes: c.unitsCount ?? c.modulesCount ?? 0,
               price: priceStr,
-              status: c.status || 'published'
+              status: c.status || 'published',
+              isEnrolled: enrolledIds.has(c._id)
             };
           });
 
@@ -205,9 +217,13 @@ export default function FeaturedCourses() {
     return () => clearInterval(interval);
   }, [isVisible, isHovered, handleNext, total]);
 
-  const handleOpenCourse = (e: React.MouseEvent, courseId: string) => {
+  const handleOpenCourse = (e: React.MouseEvent, courseId: string, isEnrolled?: boolean) => {
     e.stopPropagation();
-    router.push(`/courses/${courseId}/preview`);
+    if (isEnrolled) {
+      router.push(`/learn/${courseId}`);
+    } else {
+      router.push(`/courses/${courseId}/preview`);
+    }
   };
 
   // Touch swipe support
@@ -366,7 +382,12 @@ export default function FeaturedCourses() {
                           {course.category}
                         </span>
 
-                        {isComingSoon ? (
+                        {course.isEnrolled ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-mono text-[10px] font-extrabold shadow-sm uppercase tracking-wider backdrop-blur-sm">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>ENROLLED</span>
+                          </span>
+                        ) : isComingSoon ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-900 font-mono text-[10px] font-extrabold shadow-sm uppercase tracking-wider">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-900 animate-pulse" />
                             <span>COMING SOON</span>
@@ -418,14 +439,22 @@ export default function FeaturedCourses() {
                         </div>
 
                         <button
-                          onClick={(e) => handleOpenCourse(e, course.id)}
+                          onClick={(e) => handleOpenCourse(e, course.id, course.isEnrolled)}
                           className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md transition-all transform active:scale-95 cursor-pointer ${
-                            isComingSoon 
-                              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-orange-500/30'
-                              : 'bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] shadow-[0_6px_20px_rgba(255,107,53,0.35)]'
+                            course.isEnrolled
+                              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 shadow-emerald-500/30'
+                              : isComingSoon 
+                                ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-orange-500/30'
+                                : 'bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] shadow-[0_6px_20px_rgba(255,107,53,0.35)]'
                           }`}
                         >
-                          <span>{isComingSoon ? 'Preview Syllabus' : 'Preview & Enroll'}</span>
+                          <span>
+                            {course.isEnrolled 
+                              ? 'Continue Track' 
+                              : isComingSoon 
+                                ? 'Preview Syllabus' 
+                                : 'Preview & Enroll'}
+                          </span>
                           <span>→</span>
                         </button>
                       </div>

@@ -6,6 +6,7 @@ import Navbar from '@/components/landing/Navbar';
 import HeroSection from '@/components/landing/HeroSection';
 import FeaturedProgram from '@/components/landing/FeaturedProgram';
 import FeaturedCourses from '@/components/landing/FeaturedCourses';
+import ActiveCourseResumeBanner from '@/components/landing/ActiveCourseResumeBanner';
 import logoIcon from '@/assets/images/logo-icon.svg';
 
 export default function LandingPage() {
@@ -54,13 +55,16 @@ export default function LandingPage() {
           backgroundColor: '#F8F9FC'
         }}
       >
+        {/* ── ACTIVE CANDIDATE RESUME EXPEDITION BANNER (Shown if logged in and enrolled) ── */}
+        <ActiveCourseResumeBanner />
+
         {/* ── FEATURED PROGRAM BANNER (Replacing previous disciplines grid) ── */}
-        <section id="programs" className="relative pt-12 sm:pt-16 pb-4">
+        <section id="programs" className="relative pt-6 sm:pt-10 pb-4 scroll-mt-24">
           <FeaturedProgram />
         </section>
 
         {/* ── FEATURED COURSES WITH 3D COVERFLOW CAROUSEL ── */}
-        <section id="career-tracks" className="relative pt-6 pb-20 sm:pb-28">
+        <section id="career-tracks" className="relative pt-6 pb-20 sm:pb-28 scroll-mt-24">
           <FeaturedCourses />
         </section>
 
@@ -132,7 +136,7 @@ export default function LandingPage() {
         {/* ── FOOTER ── */}
         <footer 
           id="about"
-          className="border-t border-slate-200/80 py-12 px-6 sm:px-10 bg-white/80 backdrop-blur-sm"
+          className="border-t border-slate-200/80 py-12 px-6 sm:px-10 bg-white/80 backdrop-blur-sm scroll-mt-24"
         >
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-3">

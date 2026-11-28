@@ -298,7 +298,7 @@ export default function CoursesCatalogPage() {
       <Navbar />
 
       {/* Main Content Area */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-24">
         
         {/* ════════════════════════════════════════════════════════════════
             ATLAS OF COMMERCE HERO BANNER (Matches Image 1)
@@ -459,7 +459,7 @@ export default function CoursesCatalogPage() {
                   {activeProgress ? (
                     <button
                       type="button"
-                      onClick={() => router.push(`/onboarding?courseId=${activeProgress.course._id}`)}
+                      onClick={() => router.push(`/learn/${activeProgress.course._id}`)}
                       className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs sm:text-sm tracking-wide shadow-lg hover:shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
                     >
                       <span>Resume Expedition</span>
@@ -648,10 +648,17 @@ export default function CoursesCatalogPage() {
                 // REAL Enrollment status check
                 const userEnrollment = allEnrollments.find(e => (e.course?._id || e.course?.id) === course._id && e.status === 'ACTIVE');
                 const isEnrolled = Boolean(userEnrollment);
-                const totalNodes = course.unitsCount || course.modulesCount || 10;
-                const completedNodes = isEnrolled ? (userEnrollment?.completedNodes || (userEnrollment?.completed_unit_ids?.length ?? 0)) : 0;
-                const percent = isEnrolled ? (userEnrollment?.progress ?? (totalNodes > 0 ? Math.round((completedNodes / totalNodes) * 100) : 0)) : 0;
-                const isMastered = isEnrolled && percent >= 100;
+                const totalNodes = Math.max(1, course.unitsCount || course.modulesCount || 1);
+                const rawCompleted = userEnrollment?.completedNodes !== undefined 
+                  ? userEnrollment.completedNodes 
+                  : (new Set(userEnrollment?.completed_unit_ids || []).size);
+                const completedNodes = isEnrolled ? Math.min(totalNodes, Math.max(0, rawCompleted)) : 0;
+                const percent = isEnrolled 
+                  ? Math.min(100, Math.max(0, userEnrollment?.progress !== undefined 
+                      ? Math.min(100, userEnrollment.progress) 
+                      : (totalNodes > 0 ? Math.round((completedNodes / totalNodes) * 100) : 0))) 
+                  : 0;
+                const isMastered = isEnrolled && (percent >= 100 || completedNodes >= totalNodes);
                 const isBookmarked = bookmarkedIds.includes(course._id);
 
                 const catName = typeof course.category_id === 'object' && course.category_id?.name 
@@ -783,7 +790,7 @@ export default function CoursesCatalogPage() {
 
                                 <button
                                   type="button"
-                                  onClick={() => router.push(`/onboarding?courseId=${course._id}`)}
+                                  onClick={() => router.push(`/learn/${course._id}`)}
                                   className="px-5 py-2.5 rounded-xl bg-[#FF6B35] hover:bg-[#E05A28] text-white text-xs font-bold tracking-wide shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
                                 >
                                   <span>{isMastered ? 'Review Expedition' : 'Continue Expedition'}</span>
@@ -911,7 +918,7 @@ export default function CoursesCatalogPage() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => router.push(`/onboarding?courseId=${course._id}`)}
+                                onClick={() => router.push(`/learn/${course._id}`)}
                                 className="px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-[#2B4788] text-white text-xs font-bold transition-colors cursor-pointer"
                               >
                                 Continue →

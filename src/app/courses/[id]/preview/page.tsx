@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/landing/Navbar';
-import { getPublicCoursePreview, getUserToken, isUserLoggedIn } from '@/services/userApi';
+import { getPublicCoursePreview, getUserToken } from '@/services/userApi';
 
 function renderCleanHtml(rawHtml?: string) {
   if (!rawHtml) return null;
@@ -45,7 +45,6 @@ export default function CoursePreviewPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [selectedUnit, setSelectedUnit] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<'syllabus' | 'highlights' | 'tutor'>('syllabus');
 
   // Confirmation Modal State: "Are you sure you want to enroll?"
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -102,22 +101,17 @@ export default function CoursePreviewPage() {
 
   /**
    * Handle Click on "Proceed to Enrollment"
-   * Rule:
-   * - If logged in: ask "Are you sure?" modal, then move to payment screen
-   * - If NOT logged in: show register/login page first, then redirect to payment screen
    */
   const handleEnrollClick = () => {
     if (isEnrolled) {
-      router.push(`/onboarding?courseId=${courseId}`);
+      router.push(`/learn/${courseId}`);
       return;
     }
 
     const token = getUserToken();
     if (token) {
-      // User is logged in: show confirmation modal
       setShowConfirmModal(true);
     } else {
-      // User is NOT logged in: redirect to login/register with redirect=payment
       router.push(`/onboarding?courseId=${courseId}&redirect=payment`);
     }
   };
@@ -133,6 +127,12 @@ export default function CoursePreviewPage() {
   const finalPrice = discountedPrice !== null && discountedPrice > 0 ? discountedPrice : regularPrice;
   const hasDiscount = discountedPrice !== null && regularPrice > discountedPrice;
 
+  // Extract a concise clean summary for hero
+  const rawDescriptionText = stripHtmlToText(courseData?.description);
+  const heroSummary = rawDescriptionText.length > 200 
+    ? rawDescriptionText.slice(0, 200) + '...' 
+    : rawDescriptionText;
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white pb-24">
       {/* Background Dot Matrix */}
@@ -146,45 +146,39 @@ export default function CoursePreviewPage() {
 
       <Navbar />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
-        {/* Navigation Breadcrumb */}
-        <div className="flex items-center gap-2 mb-6 text-xs sm:text-sm font-medium text-slate-500">
-          <Link href="/" className="hover:text-[#2B4788] transition-colors">
-            Home
-          </Link>
-          <span>/</span>
-          <Link href="/courses" className="hover:text-[#2B4788] transition-colors">
-            Courses
-          </Link>
-          <span>/</span>
-          <span className="text-slate-900 font-semibold truncate max-w-[200px] sm:max-w-md">
-            {courseData?.title || 'Course Preview'}
-          </span>
-        </div>
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-24">
+        
+        {/* Navigation Breadcrumb & Back Link */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 min-w-0">
+            <Link href="/" className="hover:text-[#2B4788] transition-colors shrink-0">
+              Home
+            </Link>
+            <span>/</span>
+            <Link href="/courses" className="hover:text-[#2B4788] transition-colors shrink-0">
+              Atlas of Commerce
+            </Link>
+            <span>/</span>
+            <span className="text-slate-900 font-semibold truncate max-w-[200px] sm:max-w-md">
+              {courseData?.title || 'Preview'}
+            </span>
+          </div>
 
-        {/* Back Link Button */}
-        <div className="mb-6 flex items-center justify-between">
           <button
             type="button"
             onClick={() => router.push('/courses')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-[#2B4788] hover:border-blue-300 shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-[#2B4788] hover:border-blue-300 shadow-xs transition-all cursor-pointer"
           >
             <span>←</span>
             <span>Back to Explorer</span>
           </button>
-
-          {isEnrolled && (
-            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider border border-emerald-300">
-              ✓ You are enrolled in this course
-            </span>
-          )}
         </div>
 
         {/* Loading State */}
         {loading && (
           <div className="py-24 flex flex-col items-center justify-center gap-3">
             <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-[#2B4788] rounded-full animate-spin" />
-            <p className="text-sm font-semibold text-slate-500">Loading course syllabus and outline...</p>
+            <p className="text-sm font-semibold text-slate-500">Loading course curriculum and syllabus...</p>
           </div>
         )}
 
@@ -245,6 +239,7 @@ export default function CoursePreviewPage() {
         {/* CASE 2: Published OR Coming Soon with Setup */}
         {!loading && !errorMessage && (status === 'published' || (isComingSoon && hasSetup)) && (
           <div className="space-y-8 animate-in fade-in duration-300">
+            
             {/* Notice Banner for Coming Soon with Setup */}
             {isComingSoon && hasSetup && (
               <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 text-amber-950 flex items-start gap-3.5 shadow-xs">
@@ -258,19 +253,27 @@ export default function CoursePreviewPage() {
               </div>
             )}
 
-            {/* Premium Hero Section */}
-            <div className="relative rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-white p-6 sm:p-10 lg:p-12 flex flex-col lg:flex-row items-start justify-between gap-8">
-              <div className="space-y-4 max-w-3xl">
-                {/* Badges & Category Header */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="px-3.5 py-1 rounded-md bg-blue-50 border border-blue-200/90 text-[#2B4788] font-mono text-xs font-bold uppercase tracking-wider">
-                    {courseData?.category_id?.name || 'COMMERCE TRACK'}
+            {/* ════════════════════════════════════════════════════════════════
+                1. CLEAN BALANCED HERO BANNER
+               ════════════════════════════════════════════════════════════════ */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:p-10 shadow-sm relative overflow-hidden">
+              <div className="max-w-4xl space-y-4">
+                
+                {/* Badges & Meta Row */}
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                  <span className="px-3 py-1 rounded-md bg-blue-50 border border-blue-200/90 text-[#2B4788] font-mono text-xs font-bold uppercase tracking-wider">
+                    {courseData?.category_id?.name || 'COMMERCE DISCIPLINE'}
                   </span>
 
                   {isComingSoon ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-900 font-mono text-[11px] font-extrabold shadow-xs uppercase tracking-wider">
                       <span className="w-1.5 h-1.5 rounded-full bg-slate-900 animate-pulse" />
                       <span>COMING SOON</span>
+                    </span>
+                  ) : isEnrolled ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono text-[11px] font-bold uppercase tracking-wider">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span>ENROLLED CANDIDATE</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[11px] font-bold uppercase tracking-wider">
@@ -283,30 +286,32 @@ export default function CoursePreviewPage() {
                     ★ 4.9 Rating
                   </span>
 
-                  <span className="text-xs font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-400 hidden sm:inline">
                     {courseData?.modules?.length || 0} Modules • {courseData?.unitsCount || 0} Lessons
                   </span>
                 </div>
 
                 {/* Course Title */}
-                <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-tight">
                   {courseData?.title}
                 </h1>
 
-                {/* Clean Formatted Description */}
-                <div className="pt-2 text-slate-600 leading-relaxed">
-                  {renderCleanHtml(courseData?.description)}
-                </div>
+                {/* Short Excerpt Summary */}
+                {heroSummary && (
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl line-clamp-2">
+                    {heroSummary}
+                  </p>
+                )}
 
-                {/* Faculty & Accreditation Meta Chips */}
-                <div className="pt-4 flex flex-wrap items-center gap-5 border-t border-slate-100 text-xs text-slate-600">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#2B4788] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                      AC
+                {/* Metadata Strip */}
+                <div className="pt-3 flex flex-wrap items-center gap-4 sm:gap-6 border-t border-slate-100 text-xs text-slate-600">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-[#2B4788] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                      AM
                     </div>
                     <div>
-                      <span className="font-bold text-slate-800 block">Senior Faculty Mentor</span>
-                      <span className="text-[10px] text-slate-400">Industry Practitioner</span>
+                      <span className="font-bold text-slate-800">Lead Faculty Mentor</span>
+                      <span className="text-[10px] text-slate-400 block">Industry Practitioner</span>
                     </div>
                   </div>
 
@@ -323,293 +328,352 @@ export default function CoursePreviewPage() {
 
                   <div className="flex items-center gap-1.5 font-mono text-slate-500">
                     <span>📜 Certificate:</span>
-                    <span className="font-bold text-slate-700">Accredited Certificate Included</span>
+                    <span className="font-bold text-slate-700">Included</span>
                   </div>
                 </div>
-              </div>
 
-              {/* Admission & Investment Action Card */}
-              <div className="w-full lg:w-84 shrink-0 p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-slate-50 to-blue-50/60 border border-slate-200/90 shadow-sm flex flex-col justify-between space-y-6">
-                <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold block">
-                    ADMISSION INVESTMENT
-                  </span>
-                  <div className="flex items-baseline gap-2.5 mt-2">
-                    <span className="text-3xl sm:text-4xl font-black text-slate-900 font-mono">
-                      {finalPrice > 0 ? `₹${finalPrice.toLocaleString()}` : 'Free'}
-                    </span>
-                    {hasDiscount && (
-                      <span className="text-sm text-slate-400 line-through font-mono">
-                        ₹{regularPrice.toLocaleString()}
-                      </span>
+              </div>
+            </div>
+
+            {/* ════════════════════════════════════════════════════════════════
+                2. MAIN RESPONSIVE 2-COLUMN GRID (8 COLS LEFT, 4 COLS RIGHT)
+               ════════════════════════════════════════════════════════════════ */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              
+              {/* ── LEFT COLUMN: OVERVIEW, CURRICULUM ACCORDION, FACULTY (8 COLS) ── */}
+              <div className="lg:col-span-8 space-y-8">
+                
+                {/* CARD 1: DETAILED PROGRAM OVERVIEW */}
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                      <span>📖</span>
+                      <span>Program Syllabus & Overview</span>
+                    </h2>
+                    <span className="text-[11px] font-mono text-slate-400 uppercase">Executive Track</span>
+                  </div>
+
+                  <div className="pt-2 text-slate-600 leading-relaxed">
+                    {renderCleanHtml(courseData?.description) || (
+                      <p className="text-sm text-slate-500 italic">
+                        Detailed syllabus notes and learning trajectories are outlined below.
+                      </p>
                     )}
                   </div>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    Instant portal clearance & verified credentials
-                  </span>
                 </div>
 
-                <div className="space-y-3">
-                  {isEnrolled ? (
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/onboarding?courseId=${courseId}`)}
-                      className="w-full py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm tracking-wide shadow-md hover:shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <span>Resume Curriculum</span>
-                      <span>→</span>
-                    </button>
-                  ) : isComingSoon ? (
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full py-4 px-5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-sm tracking-wide cursor-not-allowed text-center"
-                    >
-                      Launching Soon
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleEnrollClick}
-                      className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-extrabold text-sm sm:text-base tracking-wide shadow-lg hover:shadow-orange-500/25 transition-all transform active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <span>Proceed to Enrollment</span>
-                      <span>→</span>
-                    </button>
-                  )}
-
-                  <div className="text-[11px] text-slate-500 space-y-1 pt-1 font-mono">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-emerald-500 font-bold">✓</span>
-                      <span>Full syllabus & lesson inspect access</span>
+                {/* CARD 2: COMPLETE CURRICULUM MODULES & UNITS ACCORDION */}
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                        <span>🗺️</span>
+                        <span>Curriculum Architecture</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {courseData?.modules?.length || 0} Modules • {courseData?.unitsCount || 0} Learning Units
+                      </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-emerald-500 font-bold">✓</span>
-                      <span>Interactive case study sandbox</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Navigation Tabs (Syllabus, Key Highlights) */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('syllabus')}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                  activeTab === 'syllabus'
-                    ? 'bg-[#2B4788] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
-                }`}
-              >
-                Curriculum Syllabus ({courseData?.modules?.length || 0})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('highlights')}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                  activeTab === 'highlights'
-                    ? 'bg-[#2B4788] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
-                }`}
-              >
-                Course Deliverables & Tools
-              </button>
-            </div>
-
-            {/* TAB 1: CURRICULUM SYLLABUS & LESSON INSPECTOR */}
-            {activeTab === 'syllabus' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start animate-in fade-in duration-200">
-                {/* Left Column: Curriculum Modules (7 cols) */}
-                <div className="lg:col-span-7 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
-                      Course Curriculum Outline
-                    </h2>
                     <span className="text-xs font-mono text-slate-400">
-                      Click any module or lesson to inspect
+                      Sequential Progression
                     </span>
                   </div>
 
-                  {(courseData?.modules || []).map((mod: any, mIdx: number) => {
-                    const isExpanded = Boolean(expandedModules[mod.id]);
-                    const unitCount = mod.units?.length || 0;
+                  {/* Modules Accordion List */}
+                  <div className="space-y-3 pt-2">
+                    {(courseData?.modules || []).map((mod: any, mIdx: number) => {
+                      const isExpanded = Boolean(expandedModules[mod.id]);
+                      const unitCount = mod.units?.length || 0;
 
-                    return (
-                      <div 
-                        key={mod.id || mIdx}
-                        className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-sm transition-all hover:border-slate-300"
-                      >
-                        {/* Module Header Accordion */}
+                      return (
                         <div 
-                          onClick={() => toggleModule(mod.id)}
-                          className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors select-none"
+                          key={mod.id || mIdx}
+                          className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-xs transition-all hover:border-slate-300"
                         >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <span className="w-7 h-7 rounded-lg bg-indigo-50 text-[#2B4788] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                              {mIdx + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                                {mod.title || `Module ${mIdx + 1}`}
-                              </h3>
-                              {mod.description && (
-                                <p className="text-xs text-slate-500 line-clamp-2 mt-1">
-                                  {stripHtmlToText(mod.description)}
-                                </p>
-                              )}
+                          {/* Module Header Bar */}
+                          <div 
+                            onClick={() => toggleModule(mod.id)}
+                            className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors select-none"
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <span className="w-8 h-8 rounded-xl bg-blue-50 text-[#2B4788] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 border border-blue-100">
+                                {mIdx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                                  {mod.title || `Module ${mIdx + 1}`}
+                                </h3>
+                                {mod.description && (
+                                  <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
+                                    {stripHtmlToText(mod.description)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 shrink-0 ml-4">
+                              <span className="text-xs font-mono font-bold text-slate-400">
+                                {unitCount} units
+                              </span>
+                              <span className={`text-slate-400 text-xs transform transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
+                                ▼
+                              </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3 shrink-0 ml-4">
-                            <span className="text-xs font-mono font-bold text-slate-400">
-                              {unitCount} units
-                            </span>
-                            <span className={`text-slate-400 text-xs transform transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
-                              ▼
-                            </span>
-                          </div>
+                          {/* Units List inside Module */}
+                          {isExpanded && (
+                            <div className="p-3 sm:p-4 bg-slate-50/70 border-t border-slate-100 space-y-2">
+                              {mod.units?.map((unit: any, uIdx: number) => {
+                                const isSelected = selectedUnit?.id === unit.id;
+
+                                return (
+                                  <div
+                                    key={unit.id || uIdx}
+                                    onClick={() => setSelectedUnit(unit)}
+                                    className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-all ${
+                                      isSelected 
+                                        ? 'bg-white border-[#2B4788] shadow-xs text-slate-900 font-bold ring-2 ring-[#2B4788]/10' 
+                                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <span className="text-base shrink-0">
+                                        {unit.type === 'video' ? '🎬' : unit.type === 'quiz' ? '⭐' : unit.type === 'assignment' ? '💼' : '📄'}
+                                      </span>
+                                      <span className="truncate">
+                                        {uIdx + 1}. {unit.title}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2.5 shrink-0 ml-3">
+                                      <span className="text-xs font-mono text-slate-400">
+                                        {unit.duration_minutes ? `${unit.duration_minutes}m` : '10m'}
+                                      </span>
+                                      {isEnrolled ? (
+                                        <span className="text-xs text-emerald-600 font-semibold">
+                                          Unlocked
+                                        </span>
+                                      ) : (
+                                        <span className="text-xs text-amber-500" title="Locked until enrolled">
+                                          🔒
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
+                      );
+                    })}
+                  </div>
 
-                        {/* Units Inside Module */}
-                        {isExpanded && (
-                          <div className="p-3 sm:p-4 bg-slate-50/80 border-t border-slate-100 space-y-2">
-                            {mod.units?.map((unit: any, uIdx: number) => {
-                              const isSelected = selectedUnit?.id === unit.id;
-
-                              return (
-                                <div
-                                  key={unit.id || uIdx}
-                                  onClick={() => setSelectedUnit(unit)}
-                                  className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-all ${
-                                    isSelected 
-                                      ? 'bg-white border-[#2B4788] shadow-sm text-slate-900 font-bold ring-1 ring-[#2B4788]/20' 
-                                      : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <span className="text-base shrink-0">
-                                      {unit.type === 'video' ? '🎬' : unit.type === 'quiz' ? '📝' : unit.type === 'assignment' ? '📂' : '📄'}
-                                    </span>
-                                    <span className="truncate">
-                                      {uIdx + 1}. {unit.title}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-2.5 shrink-0 ml-3">
-                                    <span className="text-xs font-mono text-slate-400">
-                                      {unit.duration_minutes ? `${unit.duration_minutes}m` : '10m'}
-                                    </span>
-                                    <span className="text-xs text-amber-500" title="Locked until enrolled">
-                                      🔒
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                  {/* Selected Lesson Objectives Preview Box */}
+                  {selectedUnit && (
+                    <div className="mt-4 p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-700">
+                          SELECTED LESSON SYNOPSIS
+                        </span>
+                        <span className="text-xs font-mono text-slate-400">
+                          {selectedUnit.duration_minutes || 10} Minutes
+                        </span>
                       </div>
-                    );
-                  })}
+                      <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                        {selectedUnit.title}
+                      </h4>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {stripHtmlToText(selectedUnit.description) ||
+                          'Comprehensive framework covering practical workflows, enterprise models, and real-world compliance criteria.'}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                {/* Right Column: Sticky Lesson Inspector (5 cols) */}
-                <div className="lg:col-span-5 sticky top-24">
-                  <div className="p-6 sm:p-7 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-5">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-                        LESSON INSPECTOR
+                {/* CARD 3: ACCREDITED DELIVERABLES & TOOLSETS */}
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                    <span>✨</span>
+                    <span>What's Included in This Program</span>
+                  </h3>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                      <span className="text-2xl">🎓</span>
+                      <h4 className="font-bold text-sm text-slate-900">Accredited Certificate</h4>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Official sovereign credential recognized across enterprise commerce, finance, and trade platforms.
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                      <span className="text-2xl">⚡</span>
+                      <h4 className="font-bold text-sm text-slate-900">Interactive Console</h4>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Practice and master real-world reconciliation and models directly in your secure learning console.
+                      </p>
+                    </div>
+
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                      <span className="text-2xl">🤝</span>
+                      <h4 className="font-bold text-sm text-slate-900">Faculty Mentorship</h4>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Curriculum insights curated by industry architects with Ernst & Young and executive enterprise credentials.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* ── RIGHT COLUMN: STICKY ENROLLMENT & INVESTMENT CARD (4 COLS) ── */}
+              <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+                <div className="rounded-3xl bg-white border border-slate-200 shadow-md p-6 sm:p-7 space-y-6">
+                  
+                  {/* Pricing Header */}
+                  <div>
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold block">
+                      ADMISSION INVESTMENT
+                    </span>
+                    <div className="flex items-baseline gap-2.5 mt-2">
+                      <span className="text-3xl sm:text-4xl font-black text-slate-900 font-mono">
+                        {finalPrice > 0 ? `₹${finalPrice.toLocaleString()}` : 'Free'}
                       </span>
-                      {selectedUnit?.type && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#2B4788] text-[10px] font-mono font-bold uppercase">
-                          {selectedUnit.type} LECTURE
+                      {hasDiscount && (
+                        <span className="text-sm text-slate-400 line-through font-mono">
+                          ₹{regularPrice.toLocaleString()}
                         </span>
                       )}
                     </div>
+                    <span className="text-xs text-slate-500 mt-1 block">
+                      Instant portal clearance & verified credentials
+                    </span>
+                  </div>
 
-                    {selectedUnit ? (
-                      <>
-                        <div className="space-y-1">
-                          <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-                            {selectedUnit.title}
-                          </h3>
-                          <p className="text-xs sm:text-sm text-slate-500 leading-relaxed pt-1">
-                            {stripHtmlToText(selectedUnit.description) || 
-                              'Essential conceptual frameworks, industry standards, and hands-on case files.'}
-                          </p>
-                        </div>
-
-                        {/* Gated Paywall Lock Card */}
-                        <div className="p-6 rounded-2xl bg-gradient-to-b from-amber-50/70 to-orange-50/40 border border-amber-200 text-center space-y-3.5">
-                          <div className="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-xl shadow-xs">
-                            🔒
-                          </div>
-                          <div>
-                            <h4 className="font-extrabold text-sm text-slate-900">
-                              Learning Content Gated
-                            </h4>
-                            <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                              Full video streaming, interactive case files, and downloadable templates are reserved for enrolled students.
-                            </p>
-                          </div>
-
-                          {!isComingSoon && !isEnrolled && (
-                            <button
-                              type="button"
-                              onClick={handleEnrollClick}
-                              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs tracking-wide shadow-sm hover:shadow transition-all cursor-pointer"
-                            >
-                              Enroll to Unlock Access →
-                            </button>
-                          )}
-                        </div>
-                      </>
+                  {/* Primary Action Button */}
+                  <div className="space-y-3">
+                    {isEnrolled ? (
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/learn/${courseId}`)}
+                        className="w-full py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm tracking-wide shadow-md hover:shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <span>Resume Curriculum</span>
+                        <span>→</span>
+                      </button>
+                    ) : isComingSoon ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full py-4 px-5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-sm tracking-wide cursor-not-allowed text-center"
+                      >
+                        Launching Soon
+                      </button>
                     ) : (
-                      <div className="py-12 text-center text-xs text-slate-400">
-                        Select a lesson from the curriculum outline on the left to inspect details.
-                      </div>
+                      <button
+                        type="button"
+                        onClick={handleEnrollClick}
+                        className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-extrabold text-sm sm:text-base tracking-wide shadow-lg hover:shadow-orange-500/25 transition-all transform active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <span>Proceed to Enrollment</span>
+                        <span>→</span>
+                      </button>
                     )}
                   </div>
+
+                  {/* Value Checklist */}
+                  <div className="text-xs text-slate-600 space-y-2 pt-2 border-t border-slate-100 font-sans">
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Full syllabus & lesson inspect access</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Secure DRM protected HD video streaming</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Interactive case study sandbox & files</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Official Accredited Completion Certificate</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Single-system secure verified session</span>
+                    </div>
+                  </div>
+
+                  {/* Program Specs Summary */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs font-mono">
+                    <div className="flex justify-between text-slate-500">
+                      <span>ACCESS DURATION:</span>
+                      <span className="font-bold text-slate-800">
+                        {courseData?.validity_days || 365} Days
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-500">
+                      <span>CURRICULUM:</span>
+                      <span className="font-bold text-slate-800">
+                        {courseData?.unitsCount || 0} Units
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-500">
+                      <span>LEARNING PACE:</span>
+                      <span className="font-bold text-slate-800">100% Self-Paced</span>
+                    </div>
+                    <div className="flex justify-between text-slate-500">
+                      <span>DEVICE ACCESS:</span>
+                      <span className="font-bold text-emerald-600">Desktop & Mobile</span>
+                    </div>
+                  </div>
+
                 </div>
               </div>
-            )}
 
-            {/* TAB 2: COURSE HIGHLIGHTS & DELIVERABLES */}
-            {activeTab === 'highlights' && (
-              <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm space-y-6 animate-in fade-in duration-200">
-                <h2 className="text-xl font-bold text-slate-900">
-                  What's Included in This Program
-                </h2>
+            </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
-                    <span className="text-2xl">🎓</span>
-                    <h3 className="font-bold text-sm text-slate-900">Accredited Certificate</h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Shareable credentials recognized across enterprise audit, taxation, and business platforms.
-                    </p>
-                  </div>
-
-                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
-                    <span className="text-2xl">⚡</span>
-                    <h3 className="font-bold text-sm text-slate-900">Interactive Sandbox</h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Practice real-world reconciliation, ledger entries, and case studies right in your browser.
-                    </p>
-                  </div>
-
-                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
-                    <span className="text-2xl">🤝</span>
-                    <h3 className="font-bold text-sm text-slate-900">Faculty Office Hours</h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Direct Q&A with industry architects to clarify complex scenarios and tax compliance issues.
-                    </p>
-                  </div>
-                </div>
+            {/* ════════════════════════════════════════════════════════════════
+                3. MOBILE FLOATING CHECKOUT ACTION BAR (< 1024px)
+               ════════════════════════════════════════════════════════════════ */}
+            <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3.5 shadow-2xl flex items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono text-slate-400 block uppercase">Admission Fee</span>
+                <span className="text-xl font-black text-slate-900 font-mono">
+                  {finalPrice > 0 ? `₹${finalPrice.toLocaleString()}` : 'Free'}
+                </span>
               </div>
-            )}
+
+              {isEnrolled ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/learn/${courseId}`)}
+                  className="px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs tracking-wide shadow-md"
+                >
+                  Resume Curriculum →
+                </button>
+              ) : isComingSoon ? (
+                <button
+                  type="button"
+                  disabled
+                  className="px-6 py-3 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs tracking-wide cursor-not-allowed"
+                >
+                  Launching Soon
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEnrollClick}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] text-white font-bold text-xs tracking-wide shadow-md active:scale-95"
+                >
+                  Proceed to Enroll →
+                </button>
+              )}
+            </div>
+
           </div>
         )}
       </main>
@@ -646,7 +710,7 @@ export default function CoursePreviewPage() {
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Access Duration:</span>
-                <span className="font-bold text-slate-900">
+                <span className="font-bold text-slate-800">
                   {courseData?.validity_days ? `${courseData.validity_days} Days Access` : '365 Days Access'}
                 </span>
               </div>

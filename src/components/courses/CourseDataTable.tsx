@@ -139,6 +139,15 @@ export const CourseDataTable: React.FC<CourseDataTableProps> = ({
                         </span>
                       );
                     })()}
+                    {(course.is_enrolled || (course as any).is_locked || ((course as any).enrolled_count && (course as any).enrolled_count > 0)) && (
+                      <span 
+                        className="px-2 py-0.5 mt-1 rounded text-[10px] font-mono font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 inline-flex items-center gap-1 shadow-2xs" 
+                        title="Active students are enrolled. Course curriculum structure is locked from destructive edits."
+                      >
+                        <span>🔒</span>
+                        <span>Enrolled ({course.enrolled_count || 1})</span>
+                      </span>
+                    )}
                   </td>
                   <td className="p-4 text-center">
                     {course.is_featured ? (
@@ -183,12 +192,18 @@ export const CourseDataTable: React.FC<CourseDataTableProps> = ({
                       )}
                       <Link 
                         href={`/admin/courses/create?id=${courseId}`}
-                        className="inline-flex items-center justify-center p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors opacity-40 group-hover:opacity-100"
-                        title="Edit Course"
+                        className={`inline-flex items-center justify-center p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors opacity-40 group-hover:opacity-100 ${
+                          course.is_enrolled || (course as any).is_locked ? 'text-purple-600 dark:text-purple-400' : ''
+                        }`}
+                        title={course.is_enrolled || (course as any).is_locked ? "Course has enrolled students (Structure Locked)" : "Edit Course"}
                       >
-                        <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                        </svg>
+                        {course.is_enrolled || (course as any).is_locked ? (
+                          <span className="text-base" title="Curriculum Structure Locked">🔒</span>
+                        ) : (
+                          <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                          </svg>
+                        )}
                       </Link>
                     </div>
                   </td>

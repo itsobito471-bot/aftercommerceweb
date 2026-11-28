@@ -248,6 +248,18 @@ export default function HeroSection() {
     window.scrollTo({ top: targetY, behavior: 'smooth' });
   };
 
+  const scrollToSection = (e: React.MouseEvent, sectionId: string) => {
+    e.preventDefault();
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      if (sectionId === 'programs' || sectionId === 'career-tracks') {
+        window.location.href = '/courses';
+      }
+    }
+  };
+
   // Node interpolation helper: guarantees smooth physical merge into the center
   const getNodeState = (node: NodeData, progress: number) => {
     let x = node.s1.x;
@@ -569,16 +581,18 @@ export default function HeroSection() {
 
             {/* CTA Buttons in State 1 & 2 */}
             <div className="mt-5 sm:mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
-              <Link
-                href="/onboarding"
-                className="inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 rounded-xl bg-[#2B4788] hover:bg-[#1E3494] text-white font-semibold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+              <a
+                href="#programs"
+                onClick={(e) => scrollToSection(e, 'programs')}
+                className="inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 rounded-xl bg-[#2B4788] hover:bg-[#1E3494] text-white font-semibold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
                 <span>EXPLORE PROGRAMS</span>
                 <span className="font-bold">→</span>
-              </Link>
+              </a>
               <a
                 href="#about"
-                className="inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-200/90 shadow-sm hover:shadow transition-all"
+                onClick={(e) => scrollToSection(e, 'about')}
+                className="inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-200/90 shadow-sm hover:shadow transition-all cursor-pointer"
               >
                 <span>DISCOVER AFTER COMMERCE</span>
                 <span className="font-mono text-xs">↗</span>
@@ -709,17 +723,19 @@ export default function HeroSection() {
                   willChange: 'opacity, transform'
                 }}
               >
-                <Link
-                  href="/onboarding"
-                  className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-xs sm:text-sm shadow-[0_8px_25px_rgba(255,107,53,0.35)] hover:shadow-[0_10px_30px_rgba(255,107,53,0.5)] transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+                <a
+                  href="#programs"
+                  onClick={(e) => scrollToSection(e, 'programs')}
+                  className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-xs sm:text-sm shadow-[0_8px_25px_rgba(255,107,53,0.35)] hover:shadow-[0_10px_30px_rgba(255,107,53,0.5)] transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
                 >
                   <span>EXPLORE PROGRAMS</span>
                   <span className="font-bold">→</span>
-                </Link>
+                </a>
 
                 <a
                   href="#about"
-                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-200/90 shadow-sm hover:shadow transition-all"
+                  onClick={(e) => scrollToSection(e, 'about')}
+                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-200/90 shadow-sm hover:shadow transition-all cursor-pointer"
                 >
                   <span>DISCOVER AFTER COMMERCE</span>
                   <span className="font-mono text-xs">↗</span>

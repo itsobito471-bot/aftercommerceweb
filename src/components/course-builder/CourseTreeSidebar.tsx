@@ -165,12 +165,18 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
                 
                 <button
                   onClick={() => onAddUnit(mod.id)}
-                  className="w-full text-left px-3 py-2 mt-1 text-xs text-indigo-500 hover:text-indigo-400 transition-colors flex items-center gap-1.5 font-bold uppercase tracking-wider"
+                  disabled={courseData.is_locked}
+                  className={`w-full text-left px-3 py-2 mt-1 text-xs transition-colors flex items-center gap-1.5 font-bold uppercase tracking-wider ${
+                    courseData.is_locked
+                      ? 'text-slate-400 opacity-50 cursor-not-allowed'
+                      : 'text-indigo-500 hover:text-indigo-400'
+                  }`}
+                  title={courseData.is_locked ? "Adding units locked: students are enrolled" : "Add learning unit"}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
                   </svg>
-                  Add Unit
+                  {courseData.is_locked ? 'Unit Locked 🔒' : 'Add Unit'}
                 </button>
               </div>
             </div>
@@ -181,13 +187,25 @@ export const CourseTreeSidebar: React.FC<CourseTreeSidebarProps> = ({
       <div className="p-4 border-t backdrop-blur-md" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}>
         <button
           onClick={onAddModule}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border rounded-xl text-sm font-semibold transition-all hover:shadow-md active:scale-95"
-          style={{ borderColor: 'var(--glass-border)', color: 'var(--color-text-primary)' }}
+          disabled={courseData.is_locked}
+          className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 border rounded-xl text-sm font-semibold transition-all ${
+            courseData.is_locked
+              ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800/40 text-slate-400'
+              : 'hover:shadow-md active:scale-95'
+          }`}
+          style={{ borderColor: 'var(--glass-border)', color: courseData.is_locked ? undefined : 'var(--color-text-primary)' }}
+          title={courseData.is_locked ? "Adding modules locked: students are enrolled" : "Add new module"}
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          Add Module
+          {courseData.is_locked ? (
+            <span>🔒 Structure Locked</span>
+          ) : (
+            <>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Add Module</span>
+            </>
+          )}
         </button>
       </div>
     </div>

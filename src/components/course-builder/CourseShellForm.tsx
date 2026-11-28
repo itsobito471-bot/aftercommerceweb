@@ -905,10 +905,11 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
         <h3 className="text-base font-bold mb-3">Curriculum Structure & Accreditation</h3>
         <div className="flex flex-col gap-3">
           
-          <label className="flex items-center gap-3 cursor-pointer">
+          <label className={`flex items-center gap-3 ${initialData?.is_locked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
             <input
               type="checkbox"
               name="structure_mode"
+              disabled={initialData?.is_locked}
               checked={formData.structure_mode === StructureMode.FREE_FLEXIBLE}
               onChange={(e) => setFormData(prev => ({
                 ...prev, 
@@ -917,8 +918,14 @@ export const CourseShellForm: React.FC<CourseShellFormProps> = ({ initialData, o
               className="w-5 h-5 rounded accent-indigo-500 bg-[var(--color-bg-elevated)] border-[var(--glass-border)]"
             />
             <div>
-              <span className="font-semibold block text-sm">Flexible Structure Mode</span>
-              <span className="text-xs opacity-70">If checked, students can jump between modules freely. If unchecked, progression is strictly linear.</span>
+              <span className="font-semibold block text-sm">
+                Flexible Structure Mode {initialData?.is_locked && <span className="text-xs font-mono text-purple-600 dark:text-purple-400 font-bold ml-1">🔒 Locked (Students Enrolled)</span>}
+              </span>
+              <span className="text-xs opacity-70">
+                {initialData?.is_locked 
+                  ? "Structure mode cannot be altered once students are enrolled in this track." 
+                  : "If checked, students can jump between modules freely. If unchecked, progression is strictly linear."}
+              </span>
             </div>
           </label>
 

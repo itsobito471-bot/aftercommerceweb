@@ -54,6 +54,8 @@ export default function CourseBuilderOrchestrator() {
             ? Boolean(data.issues_certificate) 
             : (data.is_certificate_enabled !== undefined ? Boolean(data.is_certificate_enabled) : false);
 
+          const isLocked = Boolean(data.is_locked || data.is_enrolled || (data.enrolled_count && data.enrolled_count > 0));
+
           // Deep map _id to id for the frontend Course interface
           setCourseData({
             id: data._id,
@@ -72,6 +74,10 @@ export default function CourseBuilderOrchestrator() {
             issues_certificate: certVal,
             is_certificate_enabled: certVal,
             certificate_template_id: data.certificate_template_id || null,
+            is_locked: isLocked,
+            is_enrolled: Boolean(data.is_enrolled || isLocked),
+            lock_reason: data.lock_reason || (isLocked ? 'Active students are enrolled. Course curriculum structure is locked.' : null),
+            enrolled_count: data.enrolled_count || (isLocked ? 1 : 0),
             modules: (data.modules || []).map((m: any) => ({
               id: m._id || m.id,
               course_id: m.course_id,
@@ -112,6 +118,10 @@ export default function CourseBuilderOrchestrator() {
 
   // 3. Tree Manipulation Handlers
   const handleAddModule = () => {
+    if (courseData.is_locked) {
+      alert("This course currently has enrolled students. Adding new modules is blocked to protect student learning records.");
+      return;
+    }
     const newModuleId = `mod-${Date.now()}`;
     const newModule: Module = {
       id: newModuleId,
@@ -134,6 +144,10 @@ export default function CourseBuilderOrchestrator() {
   };
 
   const handleAddUnit = (moduleId: string) => {
+    if (courseData.is_locked) {
+      alert("This course currently has enrolled students. Adding new learning units is blocked to protect student learning records.");
+      return;
+    }
     const newUnitId = `unit-${Date.now()}`;
     const newUnit: LearningUnit = {
       id: newUnitId,
@@ -241,6 +255,18 @@ export default function CourseBuilderOrchestrator() {
             <span className="sm:hidden">Preview Journey</span>
           </Button>
         </div>
+
+        {courseData.is_locked && (
+          <div className="max-w-4xl mx-auto mb-4 p-4 rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-900 dark:text-purple-200 flex items-start gap-3 shadow-xs">
+            <span className="text-xl">🔒</span>
+            <div className="text-xs sm:text-sm">
+              <p className="font-bold">Curriculum Structure Locked</p>
+              <p className="opacity-90 mt-0.5">
+                Students are actively enrolled in this course ({courseData.enrolled_count || 1} enrolled). Adding or removing modules and learning units is blocked to preserve enrolled candidate progress telemetry and certificate validity.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div 
           className="max-w-4xl mx-auto rounded-2xl p-4 sm:p-6 lg:p-8 xl:p-10 shadow-sm min-h-[600px] transition-all"
