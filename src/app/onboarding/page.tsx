@@ -7,6 +7,15 @@ import axios from 'axios';
 import logoIcon from '@/assets/images/logo-icon.svg';
 import mascotLogin from '@/assets/images/mascot/login.png';
 import mascotRegister from '@/assets/images/mascot/register.png';
+import { 
+  loginUser, 
+  registerUser, 
+  getUserProfile, 
+  getCategoriesWithCourses, 
+  getPublicCourses, 
+  getUserToken, 
+  clearUserAuth 
+} from '@/services/userApi';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
@@ -212,8 +221,22 @@ export default function OnboardingPage() {
 
   // Session verification: if user token is available and valid, revert to dashboard
   const [isVerifyingSession, setIsVerifyingSession] = useState(true);
+  const [sessionTerminationNotice, setSessionTerminationNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    // Check if redirected here due to another device login
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('terminated') === 'true') {
+        setSessionTerminationNotice('You have been logged out because your account was logged in from another device/browser.');
+      }
+    }
+
+    const handleSessionTerminated = (e: any) => {
+      setSessionTerminationNotice(e.detail?.reason || 'You have been logged out because your account was logged in from another device/browser.');
+    };
+    window.addEventListener('user-session-terminated', handleSessionTerminated);
+
     let isMounted = true;
 
     const checkExistingSession = async () => {
@@ -239,18 +262,13 @@ export default function OnboardingPage() {
           }
         }
 
-        // 2. Check for student token / general user token in localStorage or cookie
-        const studentToken = typeof window !== 'undefined'
-          ? (localStorage.getItem('student_token') || document.cookie.split('; ').find(row => row.startsWith('student_token='))?.split('=')[1])
-          : null;
-
+        // 2. Check for student token / user token via userApi service
+        const studentToken = getUserToken();
         if (studentToken) {
           try {
-            const res = await axios.get(`${BACKEND_URL}/api/auth/me`, {
-              headers: { Authorization: `Bearer ${studentToken}` }
-            });
-            if (res.data?.success && isMounted) {
-              const role = res.data.user?.role;
+            const res = await getUserProfile();
+            if (res?.success && isMounted) {
+              const role = res.user?.role;
               if (role === 'admin' || role === 'staff') {
                 document.cookie = `admin_token=${studentToken}; path=/; max-age=604800; SameSite=Lax`;
                 localStorage.setItem('admin_token', studentToken);
@@ -263,9 +281,8 @@ export default function OnboardingPage() {
               }
             }
           } catch {
-            // Token invalid/expired - clear stale storage
-            localStorage.removeItem('student_token');
-            localStorage.removeItem('student_user');
+            // Token invalid or session terminated on another system
+            clearUserAuth();
           }
         }
       } catch (err) {
@@ -281,6 +298,7 @@ export default function OnboardingPage() {
 
     return () => {
       isMounted = false;
+      window.removeEventListener('user-session-terminated', handleSessionTerminated);
     };
   }, [router]);
 
@@ -288,10 +306,10 @@ export default function OnboardingPage() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const res = await axios.get(`${BACKEND_URL}/api/public/categories-with-courses`);
-        if (res.data?.success && Array.isArray(res.data.data)) {
+        const res = await getCategoriesWithCourses();
+        if (res.success && Array.isArray(res.data)) {
           // First check that category is active (is_active !== false), then check for launched courses
-          const activeWithCourses = res.data.data.filter(
+          const activeWithCourses = res.data.filter(
             (cat: CategoryItem) => cat.is_active !== false && (cat.courseCount || 0) > 0
           );
           if (activeWithCourses.length > 0) {
@@ -328,6 +346,7 @@ export default function OnboardingPage() {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    setSessionTerminationNotice(null);
 
     if (authMode === 'register') {
       if (!name.trim()) return setErrorMsg('Please enter your full name.');
@@ -337,76 +356,49 @@ export default function OnboardingPage() {
 
       try {
         setLoading(true);
-        const res = await axios.post(`${BACKEND_URL}/api/auth/register`, {
+        const res = await registerUser({
           name: name.trim(),
           email: email.trim(),
           phone: phone.trim() || undefined,
           password
         });
 
-        if (res.data?.success) {
-          if (res.data.token) {
-            localStorage.setItem('student_token', res.data.token);
-            localStorage.setItem('student_user', JSON.stringify(res.data.user || {}));
-            document.cookie = `student_token=${res.data.token}; path=/; max-age=604800; SameSite=Lax`;
-          }
-
+        if (res.success) {
           setSuccessMsg('Signed in! Proceeding to your courses...');
           setTimeout(() => {
             handlePostAuthTransition();
           }, 600);
         } else {
-          setErrorMsg(res.data?.message || 'Registration failed.');
+          setErrorMsg(res.message || 'Registration failed.');
         }
       } catch (err: unknown) {
         const error = err as { response?: { data?: { message?: string } } };
-        // Demo simulation if backend is unavailable
-        if (!error.response) {
-          setSuccessMsg('Signed in! Proceeding to your courses...');
-          setTimeout(() => {
-            handlePostAuthTransition();
-          }, 600);
-        } else {
-          setErrorMsg(error.response?.data?.message || 'Failed to connect. Please try again.');
-        }
+        setErrorMsg(error.response?.data?.message || 'Registration failed. Please try again.');
       } finally {
         setLoading(false);
       }
     } else {
-      // Login mode
+      // Login mode (Single-system login policy is enforced server-side)
       if (!email.trim() || !password) return setErrorMsg('Please enter your email and password.');
 
       try {
         setLoading(true);
-        const res = await axios.post(`${BACKEND_URL}/api/auth/login`, {
+        const res = await loginUser({
           email: email.trim(),
           password
         });
 
-        if (res.data?.success) {
-          if (res.data.token) {
-            localStorage.setItem('student_token', res.data.token);
-            localStorage.setItem('student_user', JSON.stringify(res.data.user || {}));
-            document.cookie = `student_token=${res.data.token}; path=/; max-age=604800; SameSite=Lax`;
-          }
-
+        if (res.success) {
           setSuccessMsg('Signed in! Proceeding to your courses...');
           setTimeout(() => {
             handlePostAuthTransition();
           }, 600);
         } else {
-          setErrorMsg(res.data?.message || 'Invalid credentials.');
+          setErrorMsg(res.message || 'Invalid credentials.');
         }
       } catch (err: unknown) {
         const error = err as { response?: { data?: { message?: string } } };
-        if (!error.response) {
-          setSuccessMsg('Signed in! Proceeding to your courses...');
-          setTimeout(() => {
-            handlePostAuthTransition();
-          }, 600);
-        } else {
-          setErrorMsg(error.response?.data?.message || 'Invalid email or password.');
-        }
+        setErrorMsg(error.response?.data?.message || 'Invalid email or password.');
       } finally {
         setLoading(false);
       }
@@ -436,10 +428,10 @@ export default function OnboardingPage() {
       }
 
       setLoading(true);
-      const res = await axios.get(`${BACKEND_URL}/api/public/courses?categoryId=${categoryId}`);
+      const res = await getPublicCourses(categoryId);
       let fetchedCourses: CourseItem[] = [];
-      if (res.data?.success && Array.isArray(res.data.data)) {
-        fetchedCourses = res.data.data.map((c: any) => ({
+      if (res.success && Array.isArray(res.data)) {
+        fetchedCourses = res.data.map((c: any) => ({
           _id: c._id,
           title: c.title,
           description: c.description ? c.description.replace(/<[^>]+>/g, '').trim() : '',
@@ -743,6 +735,14 @@ export default function OnboardingPage() {
                       : 'Enter your credentials to continue learning'}
                   </p>
                 </div>
+
+                {/* Single System Session Termination Notice */}
+                {sessionTerminationNotice && (
+                  <div className="relative z-10 mb-4 p-3 rounded-xl bg-amber-50/95 border border-amber-300 text-amber-800 text-xs font-medium flex items-center gap-2.5 shadow-sm animate-fade-in">
+                    <span className="text-base shrink-0">⚠️</span>
+                    <span className="leading-snug font-semibold">{sessionTerminationNotice}</span>
+                  </div>
+                )}
 
                 {/* Error Alert */}
                 {errorMsg && (

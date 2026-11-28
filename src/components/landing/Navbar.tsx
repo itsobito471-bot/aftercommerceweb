@@ -3,6 +3,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import logoIcon from '@/assets/images/logo-icon.svg';
+import { 
+  getUserToken, 
+  getUserData, 
+  clearUserAuth, 
+  logoutUser, 
+  getUserProfile 
+} from '@/services/userApi';
 
 interface NavbarProps {
   onNavigate?: (sectionId: string) => void;
@@ -23,21 +30,40 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
   const [studentUser, setStudentUser] = useState<StudentUser | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [sessionTerminatedModalOpen, setSessionTerminatedModalOpen] = useState(false);
+  const [terminationMessage, setTerminationMessage] = useState('');
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Detect if student user is logged in
-    const token = typeof window !== 'undefined' ? localStorage.getItem('student_token') : null;
-    const userStr = typeof window !== 'undefined' ? localStorage.getItem('student_user') : null;
-    if (userStr) {
-      try {
-        setStudentUser(JSON.parse(userStr));
-      } catch {
-        // ignore
-      }
+    // Detect if student user is logged in using userApi service
+    const token = getUserToken();
+    const user = getUserData();
+    if (user) {
+      setStudentUser(user);
     }
     setHasStudentAuth(Boolean(token) || isLoggedIn);
+
+    // Listen for single-system login termination events broadcasted by userApi interceptor
+    const handleTerminated = (e: any) => {
+      setHasStudentAuth(false);
+      setStudentUser(null);
+      setTerminationMessage(e.detail?.reason || 'Your account was logged in from another device or browser. To maintain account security, only one system login is permitted at a time.');
+      setSessionTerminatedModalOpen(true);
+    };
+    window.addEventListener('user-session-terminated', handleTerminated);
+
+    // Periodic session heartbeat (verifies that another system hasn't taken over the session)
+    let heartbeatInterval: NodeJS.Timeout | null = null;
+    if (token) {
+      heartbeatInterval = setInterval(async () => {
+        try {
+          await getUserProfile();
+        } catch {
+          // userApi response interceptor automatically handles 401 and fires the termination event
+        }
+      }, 30000); // Check every 30 seconds
+    }
 
     const handleScroll = () => {
       const programsEl = document.getElementById('programs');
@@ -51,7 +77,12 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('user-session-terminated', handleTerminated);
+      if (heartbeatInterval) clearInterval(heartbeatInterval);
+    };
   }, [isLoggedIn]);
 
   // Click outside listener for profile dropdown
@@ -65,14 +96,12 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleConfirmLogout = () => {
-    localStorage.removeItem('student_token');
-    localStorage.removeItem('student_user');
-    localStorage.removeItem('admin_token');
-    localStorage.removeItem('user');
-    sessionStorage.clear();
-    document.cookie = 'student_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-    document.cookie = 'admin_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  const handleConfirmLogout = async () => {
+    try {
+      await logoutUser();
+    } catch {
+      clearUserAuth();
+    }
     setHasStudentAuth(false);
     setIsLogoutModalOpen(false);
     window.location.reload();
@@ -450,6 +479,45 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
                 className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs shadow-md hover:shadow-lg transition-all cursor-pointer"
               >
                 Yes, Log Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Single System Session Termination Alert Modal */}
+      {sessionTerminatedModalOpen && (
+        <div className="fixed inset-0 z-[110] pointer-events-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in font-['Poppins',sans-serif]">
+          <div 
+            className="w-full max-w-sm rounded-3xl p-6 sm:p-7 border border-white/90 shadow-2xl text-center transform transition-all animate-scale-in"
+            style={{
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.94) 100%)',
+              backdropFilter: 'blur(24px) saturate(190%)',
+              WebkitBackdropFilter: 'blur(24px) saturate(190%)',
+              boxShadow: '0 25px 60px -15px rgba(27, 43, 85, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.9) inset'
+            }}
+          >
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-2xl mb-4 shadow-inner">
+              <span>⚠️</span>
+            </div>
+
+            <h3 className="text-lg font-extrabold text-[#1A1A2E] tracking-tight">
+              Session Terminated
+            </h3>
+            <p className="mt-2 text-xs text-slate-600 leading-relaxed max-w-xs mx-auto">
+              {terminationMessage || 'Your account was logged in from another device or browser. To maintain account security, only one system login is permitted at a time.'}
+            </p>
+
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setSessionTerminatedModalOpen(false);
+                  window.location.href = '/onboarding';
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#2B4788] to-[#1E3494] hover:opacity-95 text-white font-bold text-xs shadow-md hover:shadow-lg transition-all cursor-pointer"
+              >
+                Sign In on this Device
               </button>
             </div>
           </div>

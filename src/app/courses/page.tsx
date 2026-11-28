@@ -5,8 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/landing/Navbar';
 import { IsometricCube, IsometricPolyhedron } from '@/components/common/IsometricGraphics';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
+import { 
+  getCategoriesWithCourses, 
+  getPublicCourses, 
+  getFeaturedPublicCourse, 
+  getStudentProgress 
+} from '@/services/userApi';
 
 interface CategoryItem {
   _id: string;
@@ -188,18 +192,12 @@ export default function CoursesCatalogPage() {
 
     async function loadCatalogData() {
       try {
-        const studentToken = typeof window !== 'undefined' ? localStorage.getItem('student_token') : null;
-        const adminToken = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
-        const token = studentToken || adminToken;
-
-        const authHeaders: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
-
-        // Parallel requests
+        // Parallel requests using centralized user API service
         const [categoriesRes, coursesRes, featuredRes, progressRes] = await Promise.all([
-          fetch(`${BACKEND_URL}/api/public/categories-with-courses?includeEmpty=true`).then(r => r.json()).catch(() => null),
-          fetch(`${BACKEND_URL}/api/public/courses`).then(r => r.json()).catch(() => null),
-          fetch(`${BACKEND_URL}/api/public/courses/featured`).then(r => r.json()).catch(() => null),
-          fetch(`${BACKEND_URL}/api/public/courses/my-progress`, { headers: authHeaders }).then(r => r.json()).catch(() => null)
+          getCategoriesWithCourses(true).catch(() => null),
+          getPublicCourses().catch(() => null),
+          getFeaturedPublicCourse().catch(() => null),
+          getStudentProgress().catch(() => null)
         ]);
 
         if (!isMounted) return;
