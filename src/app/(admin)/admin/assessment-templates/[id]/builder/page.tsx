@@ -8,6 +8,7 @@ import {
   syncTemplateFields 
 } from '@/services/adminApi';
 import { useCharacterStore } from '@/store/characterStore';
+import { Button } from '@/components/common/Button';
 
 interface OptionItem {
   id: string;
@@ -425,14 +426,14 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
 
                 {/* Answer Options Box (only for MCQ/CHECKBOX) */}
                 {(q.input_type === 'MCQ' || q.input_type === 'CHECKBOX') && (
-                  <div className="bg-slate-950/30 border border-white/[0.04] p-5 rounded-xl space-y-4">
-                    <label className="glass-label block mb-2 select-none text-xs text-slate-350">Answer Options</label>
+                  <div className="bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 p-5 rounded-xl space-y-4">
+                    <label className="block mb-2 select-none text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 font-mono">Answer Options</label>
                     
                     <div className="space-y-3">
                       {q.options_config.map((opt, optIdx) => (
                         <div key={optIdx} className="flex gap-3 items-center">
                           {/* Option Badge A, B, C */}
-                          <div className="w-9 h-9 flex items-center justify-center rounded-lg border border-white/10 bg-white/5 text-indigo-300 font-bold select-none text-sm shrink-0">
+                          <div className="w-9 h-9 flex items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold select-none text-sm shrink-0">
                             {opt.id}
                           </div>
 
@@ -446,15 +447,15 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                           />
 
                           {/* Correct option toggle */}
-                          <label className="flex items-center gap-2 cursor-pointer select-none px-2 py-1 rounded hover:bg-white/5 transition-colors">
+                          <label className="flex items-center gap-2 cursor-pointer select-none px-2 py-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
                             <input 
                               type={q.input_type === 'MCQ' ? 'radio' : 'checkbox'}
                               name={`correct-choice-${qIdx}`}
                               checked={opt.isCorrect}
                               onChange={(e) => updateOptionField(qIdx, optIdx, 'isCorrect', e.target.checked)}
-                              className="custom-checkbox text-indigo-600 border-slate-800 focus:ring-indigo-500 rounded"
+                              className="custom-checkbox text-indigo-600 border-slate-400 dark:border-slate-700 focus:ring-indigo-500 rounded"
                             />
-                            <span className="text-xs font-semibold text-slate-400">Correct</span>
+                            <span className={`text-xs font-semibold ${opt.isCorrect ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>Correct</span>
                           </label>
 
                           {/* Option Delete Button */}
@@ -475,15 +476,18 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
                       ))}
                     </div>
 
-                    {/* Add option button */}
-                    <button 
-                      type="button" 
-                      onClick={() => addOption(qIdx)}
-                      className="btn-primary mt-2 select-none border-dashed"
-                      style={{ background: 'transparent', borderColor: 'rgba(255, 255, 255, 0.2)', color: 'var(--color-text-muted)', fontSize: '11px', padding: '4px 12px' }}
-                    >
-                      + Add Option
-                    </button>
+                    {/* Add option button using unified Button component */}
+                    <div className="pt-1">
+                      <Button 
+                        type="button" 
+                        variant="dashed"
+                        size="sm"
+                        onClick={() => addOption(qIdx)}
+                        leftIcon={<span className="text-sm font-bold">+</span>}
+                      >
+                        Add Option
+                      </Button>
+                    </div>
                   </div>
                 )}
 
@@ -492,44 +496,42 @@ export default function QuestionBuilderPage({ params }: { params: { id: string }
 
             {/* Add Question Button */}
             <div className="text-center py-6">
-              <button 
+              <Button 
                 type="button" 
+                variant="secondary"
+                size="md"
                 onClick={addQuestion}
-                className="btn-primary select-none inline-flex items-center gap-2"
-                style={{ background: 'var(--glass-bg)', borderColor: 'var(--color-accent)', color: 'var(--color-accent)' }}
+                leftIcon={
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                }
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>Add Another Question</span>
-              </button>
+                Add Another Question
+              </Button>
             </div>
 
             {/* Sticky Save Footer */}
-            <div className="fixed bottom-0 left-0 md:left-[240px] right-0 bg-slate-950/75 backdrop-blur-xl border-t border-slate-800/40 p-5 z-40 flex justify-center transition-all duration-300">
-              <button 
+            <div className="fixed bottom-0 left-0 md:left-[240px] right-0 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800/40 p-5 z-40 flex justify-center transition-all duration-300">
+              <Button 
                 type="button" 
+                variant="primary"
+                size="lg"
                 disabled={isLoading}
+                isLoading={isLoading}
                 onClick={saveQuestions}
-                className="btn-primary submit-btn w-full max-w-[320px] shadow-lg shadow-indigo-600/15"
+                className="w-full max-w-[320px] shadow-lg shadow-[#FF6B35]/20"
+                rightIcon={
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <polyline points="17 21 17 13 7 13 7 21" />
+                    <polyline points="7 3 7 8 15 8" />
+                  </svg>
+                }
               >
-                {isLoading ? (
-                  <>
-                    <div className="spinner mr-2 border-2" style={{ width: '16px', height: '16px' }} />
-                    <span>Saving questions...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Save All Questions</span>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                      <polyline points="17 21 17 13 7 13 7 21" />
-                      <polyline points="7 3 7 8 15 8" />
-                    </svg>
-                  </>
-                )}
-              </button>
+                Save All Questions
+              </Button>
             </div>
 
           </div>

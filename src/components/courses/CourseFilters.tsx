@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { Button } from '@/components/common/Button';
 
 interface CourseFiltersProps {
   initialFilters: { search?: string; status?: string; category?: string };
@@ -81,20 +82,23 @@ export const CourseFilters: React.FC<CourseFiltersProps> = ({ initialFilters, on
         </select>
       </div>
 
-      <div className="flex gap-3">
-        <button 
+      <div className="flex items-center gap-3">
+        <Button 
+          type="button"
+          variant="ghost"
+          size="md"
           onClick={handleClear}
-          className="px-5 py-2.5 text-sm font-bold opacity-60 hover:opacity-100 transition-opacity"
-          style={{ color: 'var(--color-text-primary)' }}
         >
           Clear
-        </button>
-        <button 
+        </Button>
+        <Button 
+          type="button"
+          variant="brand"
+          size="md"
           onClick={handleApply}
-          className="px-6 py-2.5 text-sm font-bold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-md active:scale-95 transition-all"
         >
           Apply Filters
-        </button>
+        </Button>
       </div>
     </div>
   );

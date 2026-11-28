@@ -6,6 +6,7 @@ import { useCharacterStore } from '@/store/useCharacterStore';
 import { createModule, updateModule } from '@/services/adminApi';
 import { QuillEditor } from '@/components/common/QuillEditor';
 import { Modal } from '@/components/common/Modal';
+import { Button } from '@/components/common/Button';
 
 interface ModuleFormProps {
   courseId: string;
@@ -220,16 +221,16 @@ export const ModuleForm: React.FC<ModuleFormProps> = ({ courseId, initialData, o
       </div>
 
       <div className="pt-6 flex justify-end">
-        <button
+        <Button
           type="submit"
+          variant="primary"
+          size="lg"
           disabled={isLoading}
-          className="px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-colors shadow-md active:scale-95 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+          isLoading={isLoading}
+          className="shadow-lg shadow-[#FF6B35]/20"
         >
-          {isLoading ? (
-            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-          ) : null}
-          {isLoading ? 'Saving...' : 'Save Module'}
-        </button>
+          Save Module
+        </Button>
       </div>
 
       {/* ── REUSABLE MODAL FEEDBACK ── */}

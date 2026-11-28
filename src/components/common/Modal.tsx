@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { Button } from './Button';
 
 export type ModalType = 'success' | 'info' | 'warning' | 'error' | 'default';
 
@@ -138,49 +139,42 @@ export const Modal: React.FC<ModalProps> = ({
   }[maxWidth];
 
   const renderActionButton = (action: ModalAction, isPrimary: boolean) => {
-    const baseClass = "px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer";
-    let styleClass = "";
-
-    if (action.variant === 'danger') {
-      styleClass = "bg-rose-600 hover:bg-rose-500 text-white shadow-md hover:shadow-lg active:scale-95";
-    } else if (action.variant === 'secondary') {
-      styleClass = "bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-[var(--color-text-primary)] border border-[var(--glass-border)] active:scale-95";
-    } else if (action.variant === 'ghost') {
-      styleClass = "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5";
-    } else {
-      // primary
-      styleClass = "bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_4px_16px_rgba(79,70,229,0.30)] hover:shadow-[0_6px_22px_rgba(79,70,229,0.40)] active:scale-95";
-    }
+    const variantMap: Record<string, 'primary' | 'secondary' | 'danger' | 'ghost'> = {
+      primary: 'primary',
+      secondary: 'secondary',
+      danger: 'danger',
+      ghost: 'ghost'
+    };
+    const variant = variantMap[action.variant || (isPrimary ? 'primary' : 'secondary')] || 'primary';
 
     if (action.href) {
       return (
-        <Link 
+        <Button
+          variant={variant}
+          size="md"
           href={action.href}
           onClick={() => {
             if (action.onClick) action.onClick();
             onClose();
           }}
-          className={`${baseClass} ${styleClass}`}
         >
           {action.label}
-        </Link>
+        </Button>
       );
     }
 
     return (
-      <button
+      <Button
         type="button"
+        variant={variant}
+        size="md"
+        isLoading={action.isLoading}
         onClick={() => {
           if (action.onClick) action.onClick();
         }}
-        disabled={action.isLoading}
-        className={`${baseClass} ${styleClass} disabled:opacity-50`}
       >
-        {action.isLoading && (
-          <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-        )}
-        <span>{action.label}</span>
-      </button>
+        {action.label}
+      </Button>
     );
   };
 

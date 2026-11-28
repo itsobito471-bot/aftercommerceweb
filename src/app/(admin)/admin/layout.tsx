@@ -169,9 +169,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (savedTheme === 'light') {
       setIsLightTheme(true);
       document.documentElement.setAttribute('data-theme', 'light');
+      document.documentElement.classList.remove('dark');
     } else {
       setIsLightTheme(false);
       document.documentElement.removeAttribute('data-theme');
+      document.documentElement.classList.add('dark');
     }
 
     // Restore sidebar collapse parameters
@@ -236,9 +238,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsLightTheme(nextLightTheme);
     if (nextLightTheme) {
       document.documentElement.setAttribute('data-theme', 'light');
+      document.documentElement.classList.remove('dark');
       localStorage.setItem('ac-theme', 'light');
     } else {
       document.documentElement.removeAttribute('data-theme');
+      document.documentElement.classList.add('dark');
       localStorage.setItem('ac-theme', 'dark');
     }
   };

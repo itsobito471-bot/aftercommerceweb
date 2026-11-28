@@ -31,7 +31,13 @@ export interface AssessmentContentData {
 export interface AssignmentContentData {
   instructions: string;
   file_attachment_url?: string;
+  document_id?: string;
+  original_file_name?: string;
+  file_size?: number;
+  allowed_file_types?: string[];
   max_score: number;
+  passing_score?: number;
+  submission_deadline_days?: number;
 }
 
 export type ContentData = 

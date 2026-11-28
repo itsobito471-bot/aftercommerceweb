@@ -9,6 +9,7 @@ import { getCourses, toggleFeaturedCourse, getFeaturedLogs } from '@/services/ad
 import { Course } from '@/types/course';
 import { FeaturedCourseLog } from '@/types/admin-lms';
 import { Modal } from '@/components/common/Modal';
+import { Button } from '@/components/common/Button';
 
 /**
  * Universal Base64 Decode
@@ -158,23 +159,25 @@ function CourseCatalogContent() {
           <p className="text-sm opacity-60 mt-1" style={{ color: 'var(--color-text-primary)' }}>Manage your ecosystem of courses, learning units, and featured spotlight.</p>
         </div>
         <div className="flex items-center gap-3">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={handleOpenLogsModal}
-            className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-white/5 hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 text-sm font-semibold shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+            leftIcon={<span>⭐</span>}
           >
-            <span>⭐</span>
-            <span>Featured Logs</span>
-          </button>
-          <Link 
+            Featured Logs
+          </Button>
+          <Button 
+            variant="primary"
             href="/admin/courses/create"
-            className="btn-primary px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-md active:scale-95 transition-all flex items-center gap-2"
+            leftIcon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+            }
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
             Create New Course
-          </Link>
+          </Button>
         </div>
       </div>
 
