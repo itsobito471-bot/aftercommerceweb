@@ -13,6 +13,7 @@ import {
   getUserProfile, 
   getCategoriesWithCourses, 
   getPublicCourses, 
+  getPublicCoursePreview,
   getUserToken, 
   clearUserAuth 
 } from '@/services/userApi';
@@ -291,6 +292,15 @@ export default function OnboardingPage() {
                 const pendingCourseId = urlParams.get('courseId');
                 const redirectParam = urlParams.get('redirect');
                 if (pendingCourseId) {
+                  try {
+                    const preview = await getPublicCoursePreview(pendingCourseId);
+                    if (preview?.success && preview?.is_enrolled) {
+                      router.replace(`/learn/${pendingCourseId}?alreadyEnrolled=true`);
+                      return;
+                    }
+                  } catch {
+                    // ignore
+                  }
                   if (redirectParam === 'payment') {
                     router.replace(`/courses/${pendingCourseId}/payment`);
                   } else {
@@ -298,9 +308,17 @@ export default function OnboardingPage() {
                   }
                   return;
                 }
-                // If clicked "Get Started" from landing page, let them select category then course!
-                setPhase('category');
-                setIsVerifyingSession(false);
+                
+                // If user specifically requested to browse/select categories
+                const forceCategory = urlParams.get('selectCategory') === 'true' || urlParams.get('explore') === 'true';
+                if (forceCategory) {
+                  setPhase('category');
+                  setIsVerifyingSession(false);
+                  return;
+                }
+
+                // Otherwise, existing authenticated student goes directly to Candidate Dashboard!
+                router.replace('/dashboard');
                 return;
               }
             }
@@ -403,9 +421,9 @@ export default function OnboardingPage() {
         });
 
         if (res.success) {
-          setSuccessMsg('Signed in! Proceeding to your courses...');
+          setSuccessMsg('Account created! Proceeding to select your learning focus...');
           setTimeout(() => {
-            handlePostAuthTransition();
+            handlePostAuthTransition(true); // true: new registration, proceed to category selection
           }, 600);
         } else {
           setErrorMsg(res.message || 'Registration failed.');
@@ -428,9 +446,9 @@ export default function OnboardingPage() {
         });
 
         if (res.success) {
-          setSuccessMsg('Signed in! Proceeding to your courses...');
+          setSuccessMsg('Signed in! Redirecting to your dashboard...');
           setTimeout(() => {
-            handlePostAuthTransition();
+            handlePostAuthTransition(false); // false: existing user login, go to dashboard or active course
           }, 600);
         } else {
           setErrorMsg(res.message || 'Invalid credentials.');
@@ -445,12 +463,21 @@ export default function OnboardingPage() {
   };
 
   // Check category count rule or pending course enrollment
-  const handlePostAuthTransition = () => {
+  const handlePostAuthTransition = async (isNewRegistration = false) => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const pendingCourseId = urlParams.get('courseId');
       const redirectParam = urlParams.get('redirect');
       if (pendingCourseId) {
+        try {
+          const preview = await getPublicCoursePreview(pendingCourseId);
+          if (preview?.success && preview?.is_enrolled) {
+            router.replace(`/learn/${pendingCourseId}?alreadyEnrolled=true`);
+            return;
+          }
+        } catch {
+          // ignore
+        }
         if (redirectParam === 'payment') {
           router.push(`/courses/${pendingCourseId}/payment`);
         } else {
@@ -458,6 +485,13 @@ export default function OnboardingPage() {
         }
         return;
       }
+    }
+
+    // Existing user logging in: Always take them directly to the Candidate Dashboard!
+    // They are only prompted for category selection if this is a brand new account registration.
+    if (!isNewRegistration) {
+      router.replace('/dashboard');
+      return;
     }
 
     if (categories.length === 1) {
@@ -542,7 +576,7 @@ export default function OnboardingPage() {
       <div 
         className="fixed inset-0 pointer-events-none"
         style={{
-          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.16) 1.2px, transparent 1.2px)',
+          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.22) 1.2px, transparent 1.2px)',
           backgroundSize: '28px 28px',
           backgroundColor: '#F8F9FC'
         }}

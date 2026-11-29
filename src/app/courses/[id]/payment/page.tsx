@@ -1,20 +1,22 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/landing/Navbar';
+import MascotLoader from '@/components/common/MascotLoader';
 import { 
   getPublicCoursePreview, 
   getUserToken, 
   getUserProfile, 
-  enrollInCourse 
+  enrollInCourse,
+  validateReferralCode
 } from '@/services/userApi';
 
 type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'sandbox';
 type PaymentStep = 'checkout' | 'processing' | 'success' | 'error';
 
-export default function CoursePaymentPage() {
+function CoursePaymentContent() {
   const params = useParams();
   const router = useRouter();
   const courseId = (params?.id as string) || '';
@@ -24,6 +26,7 @@ export default function CoursePaymentPage() {
   const [userProfile, setUserProfile] = useState<any>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [paymentStep, setPaymentStep] = useState<PaymentStep>('checkout');
+  const [isAlreadyEnrolled, setIsAlreadyEnrolled] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orderReceipt, setOrderReceipt] = useState<any>(null);
 
@@ -35,6 +38,65 @@ export default function CoursePaymentPage() {
   const [cardName, setCardName] = useState('');
   const [selectedBank, setSelectedBank] = useState('HDFC');
   const [copiedOrderId, setCopiedOrderId] = useState(false);
+
+  // Referral & Coupon Code States
+  const searchParams = useSearchParams();
+  const [referralCodeInput, setReferralCodeInput] = useState('');
+  const [isValidatingCode, setIsValidatingCode] = useState(false);
+  const [referralError, setReferralError] = useState<string | null>(null);
+  const [appliedReferral, setAppliedReferral] = useState<{
+    code: string;
+    discount_percentage: number;
+    referrer_name: string;
+  } | null>(null);
+
+  // Check URL query for referral ref
+  useEffect(() => {
+    const urlRef = searchParams?.get('ref') || searchParams?.get('referral');
+    if (urlRef && !appliedReferral) {
+      setReferralCodeInput(urlRef.toUpperCase());
+      validateReferralCode(urlRef.toUpperCase())
+        .then((res) => {
+          if (res?.success && res.data?.valid) {
+            setAppliedReferral({
+              code: res.data.code,
+              discount_percentage: res.data.discount_percentage,
+              referrer_name: res.data.referrer_name
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [searchParams]);
+
+  // Apply Referral Code Handler
+  const handleApplyReferral = async () => {
+    if (!referralCodeInput.trim()) return;
+    try {
+      setIsValidatingCode(true);
+      setReferralError(null);
+      const res = await validateReferralCode(referralCodeInput.trim());
+      if (res?.success && res.data?.valid) {
+        setAppliedReferral({
+          code: res.data.code,
+          discount_percentage: res.data.discount_percentage,
+          referrer_name: res.data.referrer_name
+        });
+      } else {
+        setReferralError('Invalid or expired referral code.');
+      }
+    } catch (err: any) {
+      setReferralError(err.response?.data?.message || 'Invalid or expired referral code.');
+    } finally {
+      setIsValidatingCode(false);
+    }
+  };
+
+  const handleRemoveReferral = () => {
+    setAppliedReferral(null);
+    setReferralCodeInput('');
+    setReferralError(null);
+  };
 
   // Verification & Auth check on mount
   useEffect(() => {
@@ -70,14 +132,10 @@ export default function CoursePaymentPage() {
 
         if (courseRes && courseRes.success && courseRes.data) {
           setCourseData(courseRes.data);
-          // If already actively enrolled, show success state immediately!
+          // If already actively enrolled, immediately redirect directly to the course curriculum!
           if (courseRes.is_enrolled) {
-            setPaymentStep('success');
-            setOrderReceipt({
-              gateway_order_id: 'EXISTING_ACTIVE_ENROLLMENT',
-              gateway_payment_id: 'VERIFIED_ACTIVE',
-              amount: 0
-            });
+            router.replace(`/learn/${courseId}?alreadyEnrolled=true`);
+            return;
           }
         } else {
           setErrorMessage(courseRes?.message || 'Unable to retrieve course details for checkout.');
@@ -103,8 +161,15 @@ export default function CoursePaymentPage() {
   // Pricing calculations
   const regularPrice = courseData?.pricing?.regular_price ?? courseData?.price ?? 0;
   const discountedPrice = courseData?.pricing?.discounted_price ?? null;
-  const finalPrice = discountedPrice !== null && discountedPrice > 0 ? discountedPrice : regularPrice;
-  const hasDiscount = discountedPrice !== null && regularPrice > discountedPrice;
+  const basePrice = discountedPrice !== null && discountedPrice > 0 ? discountedPrice : regularPrice;
+  const hasCourseDiscount = discountedPrice !== null && regularPrice > discountedPrice;
+
+  // Referral Discount calculation
+  const referralDiscountAmount = appliedReferral
+    ? Math.round(basePrice * (appliedReferral.discount_percentage / 100))
+    : 0;
+  const finalPrice = Math.max(0, basePrice - referralDiscountAmount);
+  const hasDiscount = hasCourseDiscount || referralDiscountAmount > 0;
 
   // Process Payment Execution
   const handleProcessPayment = async () => {
@@ -122,7 +187,8 @@ export default function CoursePaymentPage() {
         order_id: mockOrderId,
         payment_id: mockPaymentId,
         payment_method: paymentMethod,
-        amount: finalPrice
+        amount: finalPrice,
+        referral_code: appliedReferral ? appliedReferral.code : undefined
       });
 
       if (res && res.success) {
@@ -175,13 +241,14 @@ export default function CoursePaymentPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white pb-24">
-      {/* Background Dot Texture */}
+    <div className="min-h-screen bg-[#F8F9FC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white pb-24 relative">
+      {/* ── SIGNATURE DOTTED MATRIX BACKGROUND (MATCHING LANDING PAGE) ── */}
       <div 
-        className="fixed inset-0 pointer-events-none opacity-40 z-0"
+        className="fixed inset-0 pointer-events-none z-0"
         style={{
-          backgroundImage: 'radial-gradient(#94A3B8 1px, transparent 1px)',
-          backgroundSize: '24px 24px'
+          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.22) 1.2px, transparent 1.2px)',
+          backgroundSize: '28px 28px',
+          backgroundColor: '#F8F9FC'
         }}
       />
 
@@ -201,11 +268,15 @@ export default function CoursePaymentPage() {
           <span className="text-slate-900 font-semibold">Secure Checkout</span>
         </div>
 
-        {/* Loading Skeleton */}
+        {/* Loading Gateway State */}
         {loading && (
-          <div className="py-24 flex flex-col items-center justify-center gap-3">
-            <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-[#2B4788] rounded-full animate-spin" />
-            <p className="text-sm font-semibold text-slate-500">Initializing secure payment gateway...</p>
+          <div className="py-20 flex flex-col items-center justify-center">
+            <MascotLoader 
+              variant="processing" 
+              size="md" 
+              title="Initializing Secure Payment Gateway" 
+              subtitle="Establishing encrypted link to banking settlement node..."
+            />
           </div>
         )}
 
@@ -497,17 +568,74 @@ export default function CoursePaymentPage() {
                     </p>
                   </div>
 
+                  {/* Referral / Promo Code Input */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Have a Referral Code?
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={referralCodeInput}
+                        onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+                        placeholder="e.g. AC-ADIL-7X9P"
+                        disabled={appliedReferral !== null}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs uppercase focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      />
+                      {appliedReferral ? (
+                        <button
+                          type="button"
+                          onClick={handleRemoveReferral}
+                          className="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleApplyReferral}
+                          disabled={isValidatingCode || !referralCodeInput.trim()}
+                          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          {isValidatingCode ? 'Checking...' : 'Apply'}
+                        </button>
+                      )}
+                    </div>
+
+                    {referralError && (
+                      <p className="text-[11px] font-semibold text-red-500">
+                        ⚠️ {referralError}
+                      </p>
+                    )}
+
+                    {appliedReferral && (
+                      <div className="p-2 rounded-lg bg-emerald-100/80 border border-emerald-300 text-[11px] font-semibold text-emerald-800 flex items-center justify-between">
+                        <span>
+                          🎉 <strong>{appliedReferral.discount_percentage}% Referral Discount</strong> from {appliedReferral.referrer_name}!
+                        </span>
+                        <span className="font-mono text-emerald-700">✓ Applied</span>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Pricing Breakdown */}
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 text-xs">
                     <div className="flex justify-between text-slate-600">
-                      <span>Curriculum Fee</span>
-                      <span>₹{(hasDiscount ? regularPrice : finalPrice).toLocaleString()}</span>
+                      <span>Curriculum Base Fee</span>
+                      <span>₹{regularPrice.toLocaleString()}</span>
                     </div>
 
-                    {hasDiscount && (
+                    {hasCourseDiscount && (
                       <div className="flex justify-between text-emerald-600 font-medium">
-                        <span>Promotional Subsidy</span>
-                        <span>- ₹{(regularPrice - finalPrice).toLocaleString()}</span>
+                        <span>Course Subsidy</span>
+                        <span>- ₹{(regularPrice - basePrice).toLocaleString()}</span>
+                      </div>
+                    )}
+
+                    {referralDiscountAmount > 0 && (
+                      <div className="flex justify-between text-emerald-600 font-bold">
+                        <span>Referral Partner Discount ({appliedReferral?.discount_percentage}%)</span>
+                        <span>- ₹{referralDiscountAmount.toLocaleString()}</span>
                       </div>
                     )}
 
@@ -571,85 +699,152 @@ export default function CoursePaymentPage() {
         )}
 
         {/* ════════════════════════════════════════════════════════════════
-            STEP 2: PROCESSING MODAL / STATE
+            STEP 2: PROCESSING & RECEIVING PAYMENT
            ════════════════════════════════════════════════════════════════ */}
         {paymentStep === 'processing' && (
-          <div className="py-24 text-center max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 p-10 shadow-xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 border-4 border-blue-100 flex items-center justify-center relative">
-              <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-[#2B4788] rounded-full animate-spin" />
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900">
-              Securing Admission & Allocating Seat
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-sm mx-auto">
-              Please do not refresh or close this window while we verify your banking token and provision your student curriculum portal...
-            </p>
-            <div className="p-3 bg-slate-50 rounded-xl font-mono text-[11px] text-slate-400">
-              TLS 1.3 SECURE TRANSACTION PROTOCOL
+          <div className="py-16 text-center max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 shadow-xl animate-in zoom-in-95 duration-200">
+            <MascotLoader 
+              variant="receiving" 
+              size="lg" 
+              title="Receiving Payment & Allocating Seat" 
+              subtitle="Please do not refresh or close this window while we verify your banking authorization and provision your active course portal..."
+            />
+            <div className="mt-4 p-3 bg-slate-50 rounded-xl font-mono text-[11px] text-slate-400">
+              TLS 1.3 SECURE TRANSACTION PROTOCOL • ZERO TRANSACTION LOSS
             </div>
           </div>
         )}
 
         {/* ════════════════════════════════════════════════════════════════
-            STEP 3: SUCCESS CELEBRATION & RECEIPT
+            STEP 3: SUCCESS CELEBRATION & RECEIPT / ALREADY ENROLLED
            ════════════════════════════════════════════════════════════════ */}
         {paymentStep === 'success' && (
-          <div className="py-12 sm:py-16 text-center max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 shadow-xl space-y-6 animate-in zoom-in-95 duration-200">
-            <div className="w-20 h-20 mx-auto rounded-full bg-emerald-50 border-4 border-emerald-100 flex items-center justify-center text-4xl shadow-sm text-emerald-600 animate-bounce">
-              ✓
-            </div>
+          <div className="py-10 sm:py-14 text-center max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 shadow-xl space-y-6 animate-in zoom-in-95 duration-200">
+            {isAlreadyEnrolled ? (
+              <>
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  ACTIVE ENROLLMENT CONFIRMED
+                </div>
 
-            <div className="space-y-1.5">
-              <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider">
-                Enrollment Confirmed & Active
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Welcome to the Cohort!
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-                Your payment was successfully approved. You are now actively enrolled in <strong className="text-slate-900">{courseData?.title}</strong> with full curriculum and sandbox rights.
-              </p>
-            </div>
+                <MascotLoader 
+                  variant="success" 
+                  size="lg" 
+                  title="You Have Already Enrolled!" 
+                  subtitle={`Welcome back${userProfile?.name ? `, ${userProfile.name}` : ''}! You are already enrolled in this course. Please continue your learning journey right where you left off.`}
+                  showBadge={false}
+                />
 
-            {/* Official Order Receipt */}
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-left font-mono text-xs space-y-2.5 max-w-lg mx-auto">
-              <div className="flex justify-between items-center text-slate-500">
-                <span>ORDER REFERENCE:</span>
-                <span className="font-bold text-slate-900">{orderReceipt?.gateway_order_id || `ORD_${Date.now()}`}</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-500">
-                <span>PAYMENT ID:</span>
-                <span className="text-slate-800">{orderReceipt?.gateway_payment_id || `PAY_${Date.now()}`}</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-500">
-                <span>ADMISSION STATUS:</span>
-                <span className="font-bold text-emerald-600">ACTIVE STUDENT</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-500">
-                <span>VALIDITY:</span>
-                <span className="text-slate-800">
-                  {courseData?.validity_days ? `${courseData.validity_days} Days Access` : '365 Days Access'}
-                </span>
-              </div>
-            </div>
+                {/* Course Details Card */}
+                <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50/30 border border-slate-200 text-left space-y-3 max-w-lg mx-auto">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-100 text-blue-800">
+                      {courseData?.category_id?.name || courseData?.category || 'Professional Curriculum'}
+                    </span>
+                    <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
+                      ✓ Active Access
+                    </span>
+                  </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => router.push(`/learn/${courseId}`)}
-                className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#2B4788] to-[#1E3494] hover:opacity-95 text-white font-extrabold text-sm shadow-lg hover:shadow-xl transition-all cursor-pointer"
-              >
-                Launch Course Curriculum →
-              </button>
+                  <h3 className="text-base font-bold text-slate-900 leading-snug">
+                    {courseData?.title}
+                  </h3>
 
-              <button
-                type="button"
-                onClick={copyOrderIdToClipboard}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold transition-all cursor-pointer"
-              >
-                {copiedOrderId ? '✓ Copied Reference' : 'Copy Reference ID'}
-              </button>
-            </div>
+                  <p className="text-xs text-slate-500">
+                    Instructor: <span className="font-medium text-slate-700">{courseData?.instructor_name || 'Senior Mentor'}</span>
+                  </p>
+
+                  <div className="pt-2 border-t border-slate-200/80 space-y-1 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Full access to all video lectures, syllabus & practical labs</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span>Your learning progress & certificates are safely saved</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/learn/${courseId}`)}
+                    className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#2B4788] to-[#1E3494] hover:opacity-95 text-white font-extrabold text-sm shadow-lg hover:shadow-xl transition-all cursor-pointer"
+                  >
+                    Continue Learning Course →
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => router.push('/dashboard')}
+                    className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Go to Student Dashboard
+                  </button>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/courses')}
+                    className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    ← Browse Other Available Courses
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <MascotLoader 
+                  variant="success" 
+                  size="lg" 
+                  title="Welcome to the Cohort!" 
+                  subtitle={`Your payment was successfully approved. You are now actively enrolled in ${courseData?.title || 'your course'} with full curriculum and sandbox rights.`}
+                  showBadge={true}
+                />
+
+                {/* Official Order Receipt */}
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-left font-mono text-xs space-y-2.5 max-w-lg mx-auto">
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>ORDER REFERENCE:</span>
+                    <span className="font-bold text-slate-900">{orderReceipt?.gateway_order_id || `ORD_${Date.now()}`}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>PAYMENT ID:</span>
+                    <span className="text-slate-800">{orderReceipt?.gateway_payment_id || `PAY_${Date.now()}`}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>ADMISSION STATUS:</span>
+                    <span className="font-bold text-emerald-600">ACTIVE STUDENT</span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>VALIDITY:</span>
+                    <span className="text-slate-800">
+                      {courseData?.validity_days ? `${courseData.validity_days} Days Access` : '365 Days Access'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/learn/${courseId}`)}
+                    className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#2B4788] to-[#1E3494] hover:opacity-95 text-white font-extrabold text-sm shadow-lg hover:shadow-xl transition-all cursor-pointer"
+                  >
+                    Launch Course Curriculum →
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={copyOrderIdToClipboard}
+                    className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    {copiedOrderId ? '✓ Copied Reference' : 'Copy Reference ID'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -714,5 +909,25 @@ export default function CoursePaymentPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function CoursePaymentPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-slate-800">
+          <MascotLoader
+            variant="loading"
+            size="md"
+            title="Initializing Secure Checkout"
+            subtitle="Connecting to encrypted payment gateway..."
+            showBadge={true}
+          />
+        </div>
+      }
+    >
+      <CoursePaymentContent />
+    </Suspense>
   );
 }

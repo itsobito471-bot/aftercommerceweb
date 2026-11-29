@@ -291,6 +291,7 @@ export const enrollInCourse = async (
     payment_id?: string;
     amount?: number;
     payment_method?: string;
+    referral_code?: string;
   }
 ): Promise<{
   success: boolean;
@@ -337,3 +338,321 @@ export const completeCourseUnit = async (
   }>(`/api/public/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(unitId)}/complete`);
   return response.data;
 };
+
+export interface CandidateDashboardData {
+  student: {
+    _id: string;
+    name: string;
+    email: string;
+    phone?: string | null;
+    role: string;
+    createdAt: string;
+    scout_rank: string;
+    rank_tier: number;
+    total_xp: number;
+  };
+  streak: {
+    current_streak: number;
+    longest_streak: number;
+    last_active_date: string;
+    weekly_activity: Array<{
+      day: string;
+      date: string;
+      isActive: boolean;
+      isToday: boolean;
+      isPastOrToday: boolean;
+    }>;
+  };
+  metrics: {
+    total_enrolled: number;
+    completed_count: number;
+    in_progress_count: number;
+    total_nodes_mastered: number;
+    total_learning_minutes: number;
+    total_learning_hours: string;
+  };
+  active_courses: Array<{
+    enrollment_id: string;
+    course: {
+      _id: string;
+      title: string;
+      slug: string;
+      category: string;
+      tutor_name: string;
+      tutor_role: string;
+      thumbnail_url?: string | null;
+      validity_days: number;
+      price: number;
+    };
+    progress: number;
+    completedNodes: number;
+    totalNodes: number;
+    nodesLeft: number;
+    status: string;
+    enrolled_at: string;
+    completed_at?: string | null;
+    expiry_date: string;
+    upcoming_unit?: {
+      _id: string;
+      title: string;
+      type: string;
+      module_title: string;
+      duration_minutes: number;
+    } | null;
+    total_duration_minutes: number;
+    completed_duration_minutes: number;
+    certificate?: {
+      credential_id: string;
+      certificate_url: string;
+      issued_at: string;
+    } | null;
+  }>;
+  completed_courses: Array<{
+    enrollment_id: string;
+    course: {
+      _id: string;
+      title: string;
+      slug: string;
+      category: string;
+      tutor_name: string;
+      tutor_role: string;
+      thumbnail_url?: string | null;
+      validity_days: number;
+      price: number;
+    };
+    progress: number;
+    completedNodes: number;
+    totalNodes: number;
+    nodesLeft: number;
+    status: string;
+    enrolled_at: string;
+    completed_at?: string | null;
+    expiry_date: string;
+    total_duration_minutes: number;
+    completed_duration_minutes: number;
+    certificate?: {
+      credential_id: string;
+      certificate_url: string;
+      issued_at: string;
+    } | null;
+  }>;
+  recent_certificates: Array<{
+    credential_id: string;
+    certificate_url: string;
+    issued_at: string;
+    course_title: string;
+    course_id: string;
+  }>;
+}
+
+/**
+ * Fetch candidate dashboard telemetry (streak, active & completed courses, certificates, XP)
+ */
+export const getCandidateDashboardData = async (): Promise<{
+  success: boolean;
+  message?: string;
+  data: CandidateDashboardData;
+}> => {
+  const response = await userApi.get<{
+    success: boolean;
+    message?: string;
+    data: CandidateDashboardData;
+  }>('/api/public/candidate/dashboard');
+  return response.data;
+};
+
+// ==========================================
+// MANDATORY KYC & ONBOARDING PROFILES
+// ==========================================
+
+export interface KycField {
+  _id: string;
+  field_name: string;
+  field_label: string;
+  field_type: 'TEXT' | 'NUMBER' | 'DROPDOWN' | 'FILE' | 'TEXTAREA';
+  options?: string[];
+  is_required: boolean;
+  order: number;
+  description?: string;
+}
+
+export interface StudentKycFormData {
+  is_kyc_completed: boolean;
+  kyc_completed_at?: string | null;
+  fields: KycField[];
+  submitted_answers: Record<string, any>;
+}
+
+export const getStudentKycStatus = async (): Promise<{
+  success: boolean;
+  is_kyc_completed: boolean;
+  kyc_completed_at?: string | null;
+  user?: any;
+}> => {
+  const response = await userApi.get('/api/student/kyc/status');
+  return response.data;
+};
+
+export const getStudentKycForm = async (): Promise<{
+  success: boolean;
+  data: StudentKycFormData;
+}> => {
+  const response = await userApi.get('/api/student/kyc/form');
+  return response.data;
+};
+
+export const submitStudentKyc = async (answers: Record<string, any>): Promise<{
+  success: boolean;
+  message: string;
+}> => {
+  const response = await userApi.post('/api/student/kyc/submit', { answers });
+  return response.data;
+};
+
+export const uploadStudentDocument = async (file: File): Promise<{
+  success: boolean;
+  message?: string;
+  data: {
+    _id: string;
+    url: string;
+    direct_url?: string;
+    original_name?: string;
+  };
+}> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await userApi.post('/api/student/kyc/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+// ==========================================
+// CANDIDATE PROFILE & AVATAR ENGINE
+// ==========================================
+
+export const updateStudentProfile = async (data: {
+  name?: string;
+  phone?: string;
+  avatar_url?: string;
+  avatar_doc_id?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  user: any;
+}> => {
+  const response = await userApi.put('/api/auth/profile', data);
+  if (response.data?.user) {
+    // Update local cached user profile
+    const token = getUserToken();
+    if (token) {
+      setUserAuth(token, response.data.user);
+    }
+  }
+  return response.data;
+};
+
+// ==========================================
+// REFERRAL CODES, UNLOCK SCHEDULE & COMMISSIONS
+// ==========================================
+
+export interface StudentReferralStatus {
+  has_completed_course: boolean;
+  completion_date?: string | null;
+  unlock_months: number;
+  unlock_date?: string | null;
+  is_eligible: boolean;
+  referral_code?: string | null;
+  discount_percentage: number;
+  commission_percentage: number;
+  minimum_withdrawal: number;
+  wallet_balance: number;
+  total_referrals: number;
+  total_earnings: number;
+}
+
+export const getStudentReferralStatus = async (): Promise<{
+  success: boolean;
+  data: StudentReferralStatus;
+}> => {
+  const response = await userApi.get('/api/student/referral/status');
+  return response.data;
+};
+
+export const customizeStudentReferralCode = async (custom_code: string): Promise<{
+  success: boolean;
+  message: string;
+  data: any;
+}> => {
+  const response = await userApi.post('/api/student/referral/customize-code', { custom_code });
+  return response.data;
+};
+
+export const validateReferralCode = async (code: string): Promise<{
+  success: boolean;
+  data: {
+    code: string;
+    valid: boolean;
+    type: 'STUDENT' | 'INFLUENCER';
+    referrer_name: string;
+    discount_percentage: number;
+  };
+}> => {
+  const response = await userApi.post('/api/student/referral/validate', { code });
+  return response.data;
+};
+
+// ==========================================
+// CANDIDATE WALLET & PAYOUT SYSTEM
+// ==========================================
+
+export interface WalletTransactionItem {
+  _id: string;
+  amount: number;
+  transaction_type: 'CREDIT' | 'DEBIT' | 'WITHDRAWAL' | 'REFUND';
+  description: string;
+  createdAt: string;
+}
+
+export interface WithdrawalRequestItem {
+  _id: string;
+  amount: number;
+  payout_method: 'UPI' | 'BANK_TRANSFER';
+  payout_details: string;
+  status: 'PENDING' | 'PAID' | 'REJECTED';
+  payment_proof_url?: string | null;
+  admin_transaction_id?: string | null;
+  admin_note?: string | null;
+  createdAt: string;
+  processed_at?: string | null;
+}
+
+export interface StudentWalletLedger {
+  wallet_balance: number;
+  total_withdrawn: number;
+  pending_withdrawal: number;
+  transactions: WalletTransactionItem[];
+  withdrawals: WithdrawalRequestItem[];
+}
+
+export const getStudentWalletLedger = async (): Promise<{
+  success: boolean;
+  data: StudentWalletLedger;
+}> => {
+  const response = await userApi.get('/api/student/referral/wallet');
+  return response.data;
+};
+
+export const submitStudentWithdrawal = async (data: {
+  amount: number;
+  payout_method: 'UPI' | 'BANK_TRANSFER';
+  payout_details: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: WithdrawalRequestItem;
+}> => {
+  const response = await userApi.post('/api/student/referral/withdraw', data);
+  return response.data;
+};
+

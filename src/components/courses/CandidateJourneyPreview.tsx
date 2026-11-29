@@ -680,15 +680,15 @@ export const CandidateJourneyPreview: React.FC<CandidateJourneyPreviewProps> = (
                     {/* Skateboarder Mascot next to Selected Node */}
                     {isSelected && (
                       <div 
-                        className="absolute -right-24 -top-6 w-20 h-20 pointer-events-none select-none z-30 animate-pulse hidden sm:block"
+                        className="absolute -right-24 -top-6 w-16 h-16 pointer-events-none select-none z-30 animate-pulse hidden sm:block rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-white"
                         style={{ filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.25))' }}
                       >
                         <Image
                           src={mascotImg}
                           alt="AfterCommerce Mascot"
-                          width={72}
-                          height={72}
-                          className="object-contain"
+                          width={64}
+                          height={64}
+                          className="w-full h-full object-cover object-top"
                         />
                       </div>
                     )}

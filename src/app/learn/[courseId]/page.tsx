@@ -1,19 +1,28 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
   getUserProfile,
   getUserToken,
   getPublicCoursePreview,
-  completeCourseUnit
+  completeCourseUnit,
+  getStudentKycStatus,
+  getStudentKycForm,
+  submitStudentKyc,
+  uploadStudentDocument,
+  updateStudentProfile,
+  StudentKycFormData,
+  KycField
 } from '@/services/userApi';
 import { SecureVideoPlayer } from '@/components/player/SecureVideoPlayer';
 import { getFullVideoUrl } from '@/components/course-builder/LearningUnitForm';
 import { DimensionalProgressShape } from '@/components/common/IsometricGraphics';
 import mascotImg from '@/assets/images/mascot-atlas.png';
+import MascotLoader from '@/components/common/MascotLoader';
+import Confetti from '@/components/common/Confetti';
 
 interface UnitItem {
   id: string;
@@ -61,6 +70,7 @@ function renderCleanHtml(rawHtml?: string) {
 export default function StudentLearningPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const courseId = (params?.courseId as string) || '';
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -70,23 +80,60 @@ export default function StudentLearningPage() {
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [completedUnitIds, setCompletedUnitIds] = useState<string[]>([]);
   const [activeUnitId, setActiveUnitId] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'classroom' | 'map'>('classroom');
+  const [viewMode, setViewMode] = useState<'classroom' | 'map'>(() => {
+    return searchParams?.get('view') === 'classroom' ? 'classroom' : 'map';
+  });
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
+  const [showAlreadyEnrolledBanner, setShowAlreadyEnrolledBanner] = useState<boolean>(false);
   const [completingUnitId, setCompletingUnitId] = useState<string | null>(null);
+
+  // Confetti celebration state for course completion
+  const [showConfetti, setShowConfetti] = useState<boolean>(false);
+  const [hasCelebratedCompletion, setHasCelebratedCompletion] = useState<boolean>(false);
+
+  // Character movement animation state on the Road Map
+  const [travelingToNodeId, setTravelingToNodeId] = useState<string | null>(null);
+  const [isTraveling, setIsTraveling] = useState<boolean>(false);
+  const [characterCoords, setCharacterCoords] = useState<{ x: number; y: number } | null>(null);
+
+  // Sync viewMode if searchParams change
+  useEffect(() => {
+    const requestedView = searchParams?.get('view');
+    if (requestedView === 'map' || requestedView === 'classroom') {
+      setViewMode(requestedView);
+    }
+  }, [searchParams]);
 
   // Modal state for advancing to next unit (especially for video lessons)
   const [showNextUnitModal, setShowNextUnitModal] = useState<boolean>(false);
   const [completedModalUnit, setCompletedModalUnit] = useState<UnitItem | null>(null);
   const [targetNextUnit, setTargetNextUnit] = useState<UnitItem | null>(null);
 
+  // Mandatory Student KYC Form State
+  const [showMandatoryKycModal, setShowMandatoryKycModal] = useState<boolean>(false);
+  const [kycFormData, setKycFormData] = useState<StudentKycFormData | null>(null);
+  const [kycAnswers, setKycAnswers] = useState<Record<string, any>>({});
+  const [kycAvatarFile, setKycAvatarFile] = useState<File | null>(null);
+  const [kycAvatarPreview, setKycAvatarPreview] = useState<string | null>(null);
+  const [isSubmittingKyc, setIsSubmittingKyc] = useState<boolean>(false);
+  const [kycError, setKycError] = useState<string | null>(null);
+
   // Show transient toast notification
   const showToast = (msg: string) => {
     setToastNotice(msg);
     setTimeout(() => {
       setToastNotice(null);
-    }, 3200);
+    }, 4000);
   };
+
+  // Check for alreadyEnrolled toast & alert banner notice from auth redirect
+  useEffect(() => {
+    if (searchParams?.get('alreadyEnrolled') === 'true') {
+      setShowAlreadyEnrolledBanner(true);
+      showToast('✨ Welcome back! You are already enrolled in this course — continue learning where you left off.');
+    }
+  }, [searchParams]);
 
   // 1. Initial Authentication & Course Curriculum Fetch
   useEffect(() => {
@@ -112,6 +159,21 @@ export default function StudentLearningPage() {
         }
         if (isMounted) {
           setStudentUser(profileRes.user);
+        }
+
+        // Check Mandatory KYC Profile status
+        try {
+          const kycStatusRes = await getStudentKycStatus();
+          if (!kycStatusRes?.is_kyc_completed) {
+            const formRes = await getStudentKycForm();
+            if (formRes?.success && formRes.data && isMounted) {
+              setKycFormData(formRes.data);
+              setKycAnswers(formRes.data.submitted_answers || {});
+              setShowMandatoryKycModal(true);
+            }
+          }
+        } catch (kycErr) {
+          console.debug('KYC status verification check:', kycErr);
         }
 
         // Fetch Course Preview with Enrollment Details
@@ -259,13 +321,43 @@ export default function StudentLearningPage() {
 
   // Currently Active Unit
   const activeUnit = useMemo(() => {
-    return flattenedUnits.find((u) => u.id === activeUnitId) || flattenedUnits[0] || null;
+    if (!activeUnitId && flattenedUnits.length > 0) return flattenedUnits[0];
+    return (
+      flattenedUnits.find(
+        (u) =>
+          String(u.id) === String(activeUnitId) ||
+          String(u._id) === String(activeUnitId)
+      ) ||
+      flattenedUnits[0] ||
+      null
+    );
   }, [flattenedUnits, activeUnitId]);
 
   const activeUnitStatus = useMemo(() => {
     if (!activeUnit) return { isCompleted: false, isUnlocked: true, index: 0 };
-    return unitStatusMap.get(activeUnit.id) || { isCompleted: false, isUnlocked: true, index: 0 };
-  }, [activeUnit, unitStatusMap]);
+    const status =
+      unitStatusMap.get(String(activeUnit.id)) ||
+      (activeUnit._id ? unitStatusMap.get(String(activeUnit._id)) : null);
+    if (status) return status;
+    const activeIdx = flattenedUnits.findIndex(
+      (u) => String(u._id || u.id) === String(activeUnit._id || activeUnit.id)
+    );
+    const uId = String(activeUnit._id || activeUnit.id);
+    return {
+      isCompleted: completedUnitIds.includes(uId),
+      isUnlocked: true,
+      index: activeIdx >= 0 ? activeIdx : 0
+    };
+  }, [activeUnit, unitStatusMap, flattenedUnits, completedUnitIds]);
+
+  // Determine if student is on the very last unit of the entire course
+  const isFinalUnit = useMemo(() => {
+    if (!activeUnit || flattenedUnits.length === 0) return false;
+    const activeIdx = flattenedUnits.findIndex(
+      (u) => String(u._id || u.id) === String(activeUnit._id || activeUnit.id)
+    );
+    return activeIdx !== -1 && activeIdx === flattenedUnits.length - 1;
+  }, [activeUnit, flattenedUnits]);
 
   // Overall Course Progress Telemetry
   const totalUnitsCount = flattenedUnits.length;
@@ -280,7 +372,7 @@ export default function StudentLearningPage() {
   const totalXP = completedCount * 120 + (completedCount > 0 ? 50 : 0);
 
   // Compute Serpentine Road Map geometry for Map View (matching Admin Candidate Journey Preview)
-  const { mapNodes, mapSections, mapCanvasHeight, roadSvgPath } = useMemo(() => {
+  const { mapNodes, mapSections, mapCanvasHeight, roadSvgPath, completedRoadSvgPath } = useMemo(() => {
     let overallNodeIndex = 1;
     const computedNodes: Array<{
       unit: UnitItem;
@@ -303,13 +395,13 @@ export default function StudentLearningPage() {
       bannerY: number;
     }> = [];
 
-    const ySpacing = 120;
-    let currentY = 80;
+    const ySpacing = 160;
+    let currentY = 100;
 
     modules.forEach((mod, modIdx) => {
       const units = mod.units || [];
       const bannerY = currentY;
-      currentY += (units.length > 0 ? 95 : 50);
+      currentY += (units.length > 0 ? 110 : 60);
 
       let sectionDuration = 0;
 
@@ -318,7 +410,8 @@ export default function StudentLearningPage() {
         const dur = u.duration_minutes || 10;
         sectionDuration += dur;
 
-        const curveOffsets = [50, 62, 68, 56, 42, 34, 40, 50];
+        // Alternating curve positions across center: 34% (left) <-> 66% (right)
+        const curveOffsets = [35, 65, 35, 65, 38, 62];
         const xPos = curveOffsets[(nodeNum - 1) % curveOffsets.length];
 
         const status = unitStatusMap.get(u.id);
@@ -351,10 +444,10 @@ export default function StudentLearningPage() {
         bannerY
       });
 
-      currentY += 50;
+      currentY += 60;
     });
 
-    const canvasHeight = Math.max(800, currentY + 160);
+    const canvasHeight = Math.max(900, currentY + 200);
 
     let d = '';
     if (computedNodes.length > 0) {
@@ -369,24 +462,115 @@ export default function StudentLearningPage() {
       }
     }
 
+    // Compute green completed trail along the road
+    let completedD = '';
+    const lastDoneIdx = computedNodes.reduce((lastIdx, n, idx) => n.isDone ? idx : lastIdx, -1);
+    if (lastDoneIdx >= 0 && computedNodes.length > 0) {
+      completedD = `M ${computedNodes[0].x * 8} ${computedNodes[0].y}`;
+      for (let i = 1; i <= lastDoneIdx; i++) {
+        const prev = computedNodes[i - 1];
+        const curr = computedNodes[i];
+        const prevX = prev.x * 8;
+        const currX = curr.x * 8;
+        const midY = (prev.y + curr.y) / 2;
+        completedD += ` C ${prevX} ${midY}, ${currX} ${midY}, ${currX} ${curr.y}`;
+      }
+    }
+
     return {
       mapNodes: computedNodes,
       mapSections: computedSections,
       mapCanvasHeight: canvasHeight,
-      roadSvgPath: d
+      roadSvgPath: d,
+      completedRoadSvgPath: completedD
     };
   }, [modules, unitStatusMap, activeUnit]);
 
+  // Set initial character position to active node, or Summit if completed
+  useEffect(() => {
+    if (mapNodes.length > 0 && !characterCoords) {
+      if (progressPercent >= 100 && totalUnitsCount > 0) {
+        // Place character at Summit apex when course is 100% completed!
+        const lastNode = mapNodes[mapNodes.length - 1];
+        const summitY = (lastNode?.y || 1200) + 140;
+        setCharacterCoords({ x: 50, y: summitY });
+      } else {
+        const current = mapNodes.find((n) => n.id === activeUnitId) || mapNodes[0];
+        setCharacterCoords({ x: current.x, y: current.y });
+      }
+    }
+  }, [mapNodes, activeUnitId, characterCoords, progressPercent, totalUnitsCount]);
+
+  // Travel to a node with smooth skateboarder movement animation
+  const travelToNode = (targetUnit: UnitItem, targetNode: any) => {
+    if (targetNode.isLocked) {
+      showToast('🔒 Node Locked: Complete previous units to unlock.');
+      return;
+    }
+
+    if (activeUnit?.id === targetUnit.id && !isTraveling) {
+      setViewMode('classroom');
+      return;
+    }
+
+    setIsTraveling(true);
+    setTravelingToNodeId(targetNode.id);
+    setCharacterCoords({ x: targetNode.x, y: targetNode.y });
+
+    setTimeout(() => {
+      setIsTraveling(false);
+      setTravelingToNodeId(null);
+      handleSelectUnit(targetUnit);
+      showToast(`📍 Reached Node ${targetNode.nodeNumber}: ${targetUnit.title}`);
+    }, 850);
+  };
+
+  // Auto-celebrate with confetti and position at Summit when course is 100% completed
+  useEffect(() => {
+    if (progressPercent >= 100 && totalUnitsCount > 0 && !hasCelebratedCompletion) {
+      setShowConfetti(true);
+      setHasCelebratedCompletion(true);
+      if (mapNodes.length > 0) {
+        const lastNode = mapNodes[mapNodes.length - 1];
+        const summitY = (lastNode?.y || 1200) + 140;
+        setCharacterCoords({ x: 50, y: summitY });
+      }
+    }
+  }, [progressPercent, totalUnitsCount, hasCelebratedCompletion, mapNodes]);
+
   // Trigger confirmation modal to advance to next unit
   const promptNextUnitModal = (currentUnit: UnitItem) => {
-    const currIdx = flattenedUnits.findIndex((u) => u.id === currentUnit.id);
+    const currIdx = flattenedUnits.findIndex(
+      (u) => String(u._id || u.id) === String(currentUnit._id || currentUnit.id)
+    );
     if (currIdx !== -1 && currIdx < flattenedUnits.length - 1) {
       const nextUnit = flattenedUnits[currIdx + 1];
       setCompletedModalUnit(currentUnit);
       setTargetNextUnit(nextUnit);
       setShowNextUnitModal(true);
     } else {
-      showToast('🎉 Congratulations! You have completed all units in this expedition!');
+      handleGoToSummitOrFinish();
+    }
+  };
+
+  // Navigate to Course Summit celebration when final unit completed
+  const handleGoToSummitOrFinish = () => {
+    setShowNextUnitModal(false);
+    setViewMode('map');
+    setShowConfetti(true);
+
+    if (mapNodes.length > 0) {
+      const lastNode = mapNodes[mapNodes.length - 1];
+      const summitY = (lastNode?.y || 1200) + 140;
+      setCharacterCoords({ x: 50, y: summitY });
+      setIsTraveling(true);
+
+      setTimeout(() => {
+        setIsTraveling(false);
+        showToast('🏆 CONGRATULATIONS! You have mastered all units and reached the Summit!');
+      }, 900);
+    } else {
+      showToast('🏆 CONGRATULATIONS! You have mastered all units in this course!');
     }
   };
 
@@ -396,14 +580,17 @@ export default function StudentLearningPage() {
     if (!unitToComplete || !courseData?._id) return;
 
     const unitMongoId = String(unitToComplete._id || unitToComplete.id);
-    const isVideoUnit = isFromVideo || unitToComplete.type?.toLowerCase() === 'video';
+    const currIdx = flattenedUnits.findIndex(
+      (u) => String(u._id || u.id) === String(unitToComplete._id || unitToComplete.id)
+    );
+    const isThisFinal = currIdx !== -1 && currIdx === flattenedUnits.length - 1;
 
     if (completedUnitIds.includes(unitMongoId)) {
-      // Already completed; if video unit, ask user via confirmation modal
-      if (isVideoUnit) {
-        promptNextUnitModal(unitToComplete);
+      // Already completed
+      if (isThisFinal) {
+        handleGoToSummitOrFinish();
       } else {
-        advanceToNextUnit(unitToComplete);
+        promptNextUnitModal(unitToComplete);
       }
       return;
     }
@@ -417,11 +604,11 @@ export default function StudentLearningPage() {
         setCompletedUnitIds(updatedCompleted);
         showToast(`✓ Mastered: "${unitToComplete.title}". Progress recorded!`);
 
-        // If it's a video unit, prompt confirmation modal to let user choose when to move
-        if (isVideoUnit) {
-          promptNextUnitModal(unitToComplete);
+        // If it's the final unit, go to Summit celebration; otherwise open the next unit modal
+        if (isThisFinal) {
+          handleGoToSummitOrFinish();
         } else {
-          advanceToNextUnit(unitToComplete, updatedCompleted);
+          promptNextUnitModal(unitToComplete);
         }
       } else {
         showToast(res?.message || 'Could not save unit completion.');
@@ -434,25 +621,123 @@ export default function StudentLearningPage() {
     }
   };
 
-  // Direct advance to next sequential unit
-  const advanceToNextUnit = (currentUnit: UnitItem, latestCompleted?: string[]) => {
-    const currIdx = flattenedUnits.findIndex((u) => u.id === currentUnit.id);
-    if (currIdx !== -1 && currIdx < flattenedUnits.length - 1) {
-      const nextUnit = flattenedUnits[currIdx + 1];
+  // User confirmed proceeding to next unit from modal or Next action:
+  // Shows the map with moving skate animation from current node to next node, then opens next unit content in classroom!
+  const handleConfirmNextUnit = () => {
+    if (!targetNextUnit) {
+      setShowNextUnitModal(false);
+      return;
+    }
+
+    const currentUnit = completedModalUnit || activeUnit;
+    const nextUnit = targetNextUnit;
+    setShowNextUnitModal(false);
+
+    // 1. Locate current and target node on the map
+    const fromNode =
+      mapNodes.find(
+        (n) => String(n.unit._id || n.id) === String(currentUnit?._id || currentUnit?.id)
+      ) || mapNodes[0];
+    const toNode = mapNodes.find(
+      (n) => String(n.unit._id || n.id) === String(nextUnit._id || nextUnit.id)
+    );
+
+    if (!toNode) {
       setActiveUnitId(nextUnit.id);
-    } else {
-      showToast('🎉 Congratulations! You have completed all units in this expedition!');
+      return;
+    }
+
+    // 2. Set starting position and switch to Map view
+    if (fromNode) {
+      setCharacterCoords({ x: fromNode.x, y: fromNode.y });
+    }
+    setViewMode('map');
+    showToast(`🛹 Skating to Node ${toNode.nodeNumber}: "${nextUnit.title}"...`);
+
+    // 3. Trigger smooth traveling skate animation across the highway
+    setTimeout(() => {
+      setIsTraveling(true);
+      setTravelingToNodeId(toNode.id);
+      setCharacterCoords({ x: toNode.x, y: toNode.y });
+
+      // 4. Once arrived at destination node on the map
+      setTimeout(() => {
+        setIsTraveling(false);
+        setTravelingToNodeId(null);
+        setActiveUnitId(nextUnit.id);
+        showToast(`🎯 Arrived at Node ${toNode.nodeNumber}! Opening classroom...`);
+
+        // 5. Transition to Classroom view to show content of next node
+        setTimeout(() => {
+          setViewMode('classroom');
+        }, 750);
+      }, 1200);
+    }, 200);
+  };
+
+  // Avatar photo picker for mandatory KYC profile
+  const handleKycAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setKycAvatarFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setKycAvatarPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  // User confirmed proceeding to next unit from modal
-  const handleConfirmNextUnit = () => {
-    if (targetNextUnit) {
-      setActiveUnitId(targetNextUnit.id);
+  // Mandatory KYC Profile Submit Handler
+  const handleSubmitKyc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setKycError(null);
+
+    // Validate all required fields
+    if (kycFormData?.fields) {
+      for (const field of kycFormData.fields) {
+        if (field.is_required) {
+          const val = kycAnswers[field.field_name];
+          if (val === undefined || val === null || String(val).trim() === '') {
+            setKycError(`Please fill in "${field.field_label}" before accessing the course.`);
+            return;
+          }
+        }
+      }
     }
-    setShowNextUnitModal(false);
-    setTargetNextUnit(null);
-    setCompletedModalUnit(null);
+
+    try {
+      setIsSubmittingKyc(true);
+
+      let uploadedAvatarUrl = studentUser?.avatar_url || null;
+      if (kycAvatarFile) {
+        const uploadRes = await uploadStudentDocument(kycAvatarFile);
+        if (uploadRes?.success && uploadRes.data?.url) {
+          uploadedAvatarUrl = uploadRes.data.url;
+          await updateStudentProfile({ avatar_url: uploadedAvatarUrl });
+        }
+      }
+
+      const submitRes = await submitStudentKyc(kycAnswers);
+      if (submitRes?.success) {
+        setShowMandatoryKycModal(false);
+        showToast('🎉 Profile verified! Welcome to your cohort classroom.');
+        if (studentUser) {
+          setStudentUser({
+            ...studentUser,
+            is_kyc_completed: true,
+            avatar_url: uploadedAvatarUrl || studentUser.avatar_url
+          });
+        }
+      } else {
+        setKycError(submitRes?.message || 'Failed to submit profile details.');
+      }
+    } catch (err: any) {
+      console.error('KYC submission error:', err);
+      setKycError(err.response?.data?.message || err.message || 'Error saving profile details.');
+    } finally {
+      setIsSubmittingKyc(false);
+    }
   };
 
   // Unit Selector with Sequential Lock Enforcement
@@ -493,14 +778,13 @@ export default function StudentLearningPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] flex flex-col items-center justify-center p-6 text-slate-800 dark:text-slate-200">
-        <div className="w-16 h-16 relative flex items-center justify-center mb-6">
-          <div className="w-16 h-16 rounded-full border-4 border-blue-600/20 border-t-blue-600 animate-spin" />
-          <div className="absolute inset-0 flex items-center justify-center text-xl">🎓</div>
-        </div>
-        <h2 className="text-xl font-bold tracking-tight mb-2">Entering Expedition Console...</h2>
-        <p className="text-sm text-slate-500 max-w-sm text-center">
-          Verifying security clearance, DRM encryption, and loading curriculum nodes.
-        </p>
+        <MascotLoader
+          variant="loading"
+          size="lg"
+          title="Entering Learning Classroom"
+          subtitle="Verifying security clearance, DRM encryption, and loading curriculum nodes..."
+          showBadge={true}
+        />
       </div>
     );
   }
@@ -511,14 +795,14 @@ export default function StudentLearningPage() {
         <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-3xl mb-4 text-rose-500">
           ⚠️
         </div>
-        <h2 className="text-xl font-bold mb-2">Expedition Access Error</h2>
+        <h2 className="text-xl font-bold mb-2">Course Access Error</h2>
         <p className="text-sm text-slate-500 max-w-md text-center mb-6">{errorMsg || 'Course details could not be found.'}</p>
         <button
           type="button"
           onClick={() => router.push('/courses')}
           className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-all shadow-md"
         >
-          Return to Atlas of Commerce
+          Return to All Courses
         </button>
       </div>
     );
@@ -529,8 +813,21 @@ export default function StudentLearningPage() {
   const instructorBio = courseData.instructor_bio || 'Industry architect with comprehensive operational track record across enterprise commerce, supply chain, and fiscal systems.';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090D16] text-slate-800 dark:text-slate-100 flex flex-col font-sans select-none">
+    <div className="min-h-screen bg-[#F8F9FC] text-slate-800 dark:text-slate-100 flex flex-col font-sans select-none relative">
       
+      {/* ── SIGNATURE DOTTED MATRIX BACKGROUND (MATCHING LANDING PAGE) ── */}
+      <div 
+        className="fixed inset-0 pointer-events-none z-0"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.22) 1.2px, transparent 1.2px)',
+          backgroundSize: '28px 28px',
+          backgroundColor: '#F8F9FC'
+        }}
+      />
+
+      {/* ── CONFETTI BURST OVERLAY (FOR COURSE COMPLETION CELEBRATION) ── */}
+      <Confetti active={showConfetti} onComplete={() => setShowConfetti(false)} />
+
       {/* ── TOP CONSOLE NAVIGATION HEADER ── */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 shadow-xs">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
@@ -538,14 +835,14 @@ export default function StudentLearningPage() {
           {/* Left: Back Link & Course Title */}
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              href="/courses"
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all text-slate-700 dark:text-slate-300 font-bold active:scale-95 shrink-0 flex items-center gap-1.5"
-              title="Back to All Expeditions"
+              href="/dashboard"
+              className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all text-slate-700 dark:text-slate-300 font-bold active:scale-95 shrink-0 flex items-center gap-1.5"
+              title="Back to Candidate Dashboard"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
-              <span className="text-xs font-semibold hidden sm:inline">Atlas</span>
+              <span className="text-xs font-semibold">Dashboard</span>
             </Link>
 
             <div className="min-w-0">
@@ -590,7 +887,7 @@ export default function StudentLearningPage() {
               </div>
             </div>
 
-            {/* View Mode Switcher: Classroom Console vs Interactive Expedition Map */}
+            {/* View Mode Switcher: Classroom Console vs Interactive Course Road Map */}
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">
               <button
                 type="button"
@@ -614,7 +911,7 @@ export default function StudentLearningPage() {
                 }`}
               >
                 <span>🗺️</span>
-                <span className="hidden sm:inline">Expedition Map</span>
+                <span className="hidden sm:inline">Course Map</span>
               </button>
             </div>
 
@@ -647,6 +944,33 @@ export default function StudentLearningPage() {
         </div>
       </header>
 
+      {/* ── ALREADY ENROLLED WELCOME BANNER (IF NAVIGATED VIA ENROLLMENT FLOW) ── */}
+      {showAlreadyEnrolledBanner && (
+        <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white px-4 py-3 sm:px-6 shadow-md flex items-center justify-between gap-4 text-xs sm:text-sm animate-in slide-in-from-top duration-300 relative z-30">
+          <div className="flex items-center gap-3 font-medium max-w-4xl">
+            <span className="text-xl">🎓</span>
+            <div>
+              <span className="font-extrabold uppercase tracking-wider text-[10px] bg-white/20 px-2 py-0.5 rounded-full mr-2">
+                Active Enrollment
+              </span>
+              <span>
+                <strong>You have already enrolled in this course!</strong> Welcome back — please continue learning right where you left off.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAlreadyEnrolledBanner(false)}
+            className="text-white/80 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+            aria-label="Dismiss notice"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+
       {/* Toast Notification Alert */}
       {toastNotice && (
         <div className="fixed top-20 right-6 z-50 animate-bounce">
@@ -659,11 +983,11 @@ export default function StudentLearningPage() {
 
       {/* ── VIEW MODE 1: CLASSROOM CONSOLE ── */}
       {viewMode === 'classroom' && (
-        <div className="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row overflow-hidden">
+        <div className="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row overflow-hidden relative z-10">
           
           {/* ── LEFT SIDEBAR: CURRICULUM MODULES & UNITS (ONLY ONE BY ONE) ── */}
           <aside
-            className={`w-full lg:w-80 xl:w-96 shrink-0 bg-white dark:bg-[#0B111E] border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-[calc(100vh-65px)] overflow-y-auto ${
+            className={`w-full lg:w-80 xl:w-96 shrink-0 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-[calc(100vh-65px)] overflow-y-auto ${
               sidebarOpen ? 'block' : 'hidden lg:block'
             }`}
           >
@@ -671,7 +995,7 @@ export default function StudentLearningPage() {
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 sticky top-0 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-sm z-10 flex items-center justify-between">
               <div>
                 <h2 className="text-xs font-mono font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
-                  EXPEDITION CURRICULUM
+                  COURSE CURRICULUM
                 </h2>
                 <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
                   {completedCount} of {totalUnitsCount} Units Mastered
@@ -767,7 +1091,7 @@ export default function StudentLearningPage() {
           </aside>
 
           {/* ── RIGHT MAIN AREA: VIDEO ON TOP + CONTENT IN BOTTOM + DETAILS BELOW ── */}
-          <main className="flex-1 flex flex-col h-auto lg:h-[calc(100vh-65px)] overflow-y-auto bg-slate-50/50 dark:bg-[#070B12]">
+          <main className="flex-1 flex flex-col h-auto lg:h-[calc(100vh-65px)] overflow-y-auto bg-transparent relative z-10">
             <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-6">
               
               {/* TOP: VIDEO PLAYER OR INTERACTIVE LECTURE HERO */}
@@ -819,16 +1143,30 @@ export default function StudentLearningPage() {
                               type="button"
                               onClick={() => handleCompleteUnit(activeUnit)}
                               disabled={completingUnitId === activeUnit.id}
-                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5"
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
                             >
                               {completingUnitId === activeUnit.id ? (
                                 <span>Recording...</span>
+                              ) : isFinalUnit ? (
+                                <>
+                                  <span>Complete Final Unit & Reach Summit</span>
+                                  <span>🏆</span>
+                                </>
                               ) : (
                                 <>
                                   <span>Mark as Completed</span>
                                   <span>✓</span>
                                 </>
                               )}
+                            </button>
+                          ) : isFinalUnit ? (
+                            <button
+                              type="button"
+                              onClick={handleGoToSummitOrFinish}
+                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:opacity-90 text-slate-900 font-extrabold text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <span>Course Completed • Summit</span>
+                              <span>🏆</span>
                             </button>
                           ) : (
                             <button
@@ -863,16 +1201,34 @@ export default function StudentLearningPage() {
                       {/* Complete & Next Button */}
                       <button
                         type="button"
-                        onClick={() => handleCompleteUnit(activeUnit)}
+                        onClick={() => {
+                          if (isFinalUnit && activeUnitStatus.isCompleted) {
+                            handleGoToSummitOrFinish();
+                          } else {
+                            handleCompleteUnit(activeUnit);
+                          }
+                        }}
                         disabled={completingUnitId === activeUnit.id}
-                        className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-lg active:scale-95 shrink-0 flex items-center gap-2 ${
-                          activeUnitStatus.isCompleted
+                        className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-lg active:scale-95 shrink-0 flex items-center gap-2 cursor-pointer ${
+                          isFinalUnit && activeUnitStatus.isCompleted
+                            ? 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:opacity-95 text-slate-900 shadow-amber-500/20'
+                            : activeUnitStatus.isCompleted
                             ? 'bg-blue-600 hover:bg-blue-700 text-white'
                             : 'bg-emerald-500 hover:bg-emerald-600 text-white'
                         }`}
                       >
                         {completingUnitId === activeUnit.id ? (
                           <span>Recording Node...</span>
+                        ) : isFinalUnit && activeUnitStatus.isCompleted ? (
+                          <>
+                            <span>Course Summit Reached</span>
+                            <span>🏆</span>
+                          </>
+                        ) : isFinalUnit ? (
+                          <>
+                            <span>Complete Course & Summit</span>
+                            <span>🏆</span>
+                          </>
                         ) : activeUnitStatus.isCompleted ? (
                           <>
                             <span>Proceed to Next Unit</span>
@@ -961,11 +1317,33 @@ export default function StudentLearningPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleCompleteUnit(activeUnit)}
+                      onClick={() => {
+                        if (isFinalUnit && activeUnitStatus.isCompleted) {
+                          handleGoToSummitOrFinish();
+                        } else {
+                          handleCompleteUnit(activeUnit);
+                        }
+                      }}
                       disabled={completingUnitId === activeUnit.id}
-                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md active:scale-95 flex items-center gap-2"
+                      className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer ${
+                        isFinalUnit && activeUnitStatus.isCompleted
+                          ? 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:opacity-95 text-slate-900 font-extrabold shadow-amber-500/20'
+                          : 'bg-blue-600 hover:bg-blue-700 text-white'
+                      }`}
                     >
-                      {activeUnitStatus.isCompleted ? (
+                      {completingUnitId === activeUnit.id ? (
+                        <span>Saving...</span>
+                      ) : isFinalUnit && activeUnitStatus.isCompleted ? (
+                        <>
+                          <span>Course Completed • Summit</span>
+                          <span>🏆</span>
+                        </>
+                      ) : isFinalUnit ? (
+                        <>
+                          <span>Complete Course & Summit</span>
+                          <span>🏆</span>
+                        </>
+                      ) : activeUnitStatus.isCompleted ? (
                         <>
                           <span>Next Unit</span>
                           <span>→</span>
@@ -985,7 +1363,7 @@ export default function StudentLearningPage() {
               <div className="bg-white dark:bg-[#0D1424] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
                 <div>
                   <h4 className="text-xs font-mono font-bold tracking-wider uppercase text-blue-600 dark:text-blue-400 mb-1">
-                    EXPEDITION SYLLABUS & OVERVIEW
+                    COURSE SYLLABUS & OVERVIEW
                   </h4>
                   <h3 className="text-xl font-bold text-slate-900 dark:text-white">
                     About {courseData.title}
@@ -1041,35 +1419,48 @@ export default function StudentLearningPage() {
         </div>
       )}
 
-      {/* ── VIEW MODE 2: INTERACTIVE EXPEDITION MAP (WINDING ROAD HIGHWAY SETUP) ── */}
+      {/* ── VIEW MODE 2: INTERACTIVE COURSE ROAD MAP (SERPENTINE HIGHWAY WITH TRAVELING EXPLORER) ── */}
       {viewMode === 'map' && (
-        <div className="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col items-center">
+        <div className="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-6 lg:p-8 flex flex-col items-center">
           
           {/* Map Header Floating Banner */}
-          <div className="w-full max-w-4xl bg-white dark:bg-[#0D1424] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 mb-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="w-full max-w-5xl bg-white/95 dark:bg-[#0D1424]/95 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 mb-6 shadow-sm flex flex-wrap items-center justify-between gap-4 sticky top-16 z-30">
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                  🗺️ ATLAS EXPEDITION MAP
+                  🗺️ COURSE ROAD MAP
                 </span>
                 <span className="text-xs font-mono text-slate-400">Sequential Node Progression</span>
               </div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Trajectory of Commerce: {courseData.title}
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate max-w-md sm:max-w-xl">
+                Trajectory: {courseData.title}
               </h2>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
                 <span className="text-emerald-500 font-semibold">✓ {completedCount}/{totalUnitsCount} Claimed</span>
                 <span>•</span>
                 <span className="text-blue-500 font-bold">{progressPercent}%</span>
+                <span>•</span>
+                <span className="text-amber-500">⚡ {totalXP} XP</span>
               </div>
+
+              {progressPercent >= 100 && (
+                <button
+                  type="button"
+                  onClick={() => setShowConfetti(true)}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:opacity-90 text-slate-900 font-bold text-xs transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>🎊</span>
+                  <span>Celebrate</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => setViewMode('classroom')}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer"
+                className="px-4 sm:px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer"
               >
                 <span>Open Classroom Console</span>
                 <span>➔</span>
@@ -1078,11 +1469,11 @@ export default function StudentLearningPage() {
           </div>
 
           {/* Serpentine Road Map Canvas Container */}
-          <div className="w-full max-w-4xl bg-[#F5F2EF] dark:bg-[#090D16] rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-8 shadow-lg relative overflow-x-hidden flex justify-center">
+          <div className="w-full max-w-5xl bg-[#F5F2EF] dark:bg-[#090D16] rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-8 lg:p-12 shadow-lg relative overflow-x-hidden flex justify-center">
             
             {/* Background Grid Accent */}
             <div
-              className="absolute inset-0 opacity-[0.04] dark:opacity-[0.08] pointer-events-none"
+              className="absolute inset-0 opacity-[0.05] dark:opacity-[0.09] pointer-events-none"
               style={{
                 backgroundImage: 'radial-gradient(circle, #2563EB 1.5px, transparent 1.5px)',
                 backgroundSize: '24px 24px'
@@ -1091,7 +1482,7 @@ export default function StudentLearningPage() {
 
             {/* Road Canvas */}
             <div 
-              className="relative w-full max-w-[800px] flex flex-col items-center select-none"
+              className="relative w-full max-w-[840px] flex flex-col items-center select-none"
               style={{ minHeight: `${mapCanvasHeight}px` }}
             >
               {/* Serpentine Road SVG Layer */}
@@ -1104,15 +1495,27 @@ export default function StudentLearningPage() {
                 <defs>
                   {/* Road Shadow */}
                   <filter id="road-shadow" x="-10%" y="-10%" width="120%" height="120%">
-                    <feDropShadow dx="0" dy="6" stdDeviation="6" floodOpacity="0.25" />
+                    <feDropShadow dx="0" dy="6" stdDeviation="6" floodOpacity="0.22" />
                   </filter>
+
+                  {/* Completed Emerald Glow Filter */}
+                  <filter id="emerald-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="4" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                  </filter>
+
                   <linearGradient id="roadGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#1E293B" />
                     <stop offset="100%" stopColor="#0F172A" />
                   </linearGradient>
+
+                  <linearGradient id="completedGreenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#059669" />
+                    <stop offset="100%" stopColor="#10B981" />
+                  </linearGradient>
                 </defs>
 
-                {/* Road Base Ribbon (Thick Slate Track) */}
+                {/* 1. Road Base Ribbon (Thick Slate Foundation Track) */}
                 <path 
                   d={roadSvgPath} 
                   fill="none" 
@@ -1123,35 +1526,50 @@ export default function StudentLearningPage() {
                   filter="url(#road-shadow)"
                 />
 
-                {/* Road Rim Accent Border */}
+                {/* 2. Road Rim Accent Border (Neon Blue Rim) */}
                 <path 
                   d={roadSvgPath} 
                   fill="none" 
                   stroke="#3B82F6" 
                   strokeWidth="60" 
-                  strokeOpacity="0.3"
+                  strokeOpacity="0.25" 
                   strokeLinecap="round" 
                   strokeLinejoin="round"
                 />
 
-                {/* Road Driving Surface */}
+                {/* 3. Completed Green Highway Trail (Radiant Progress Overlay) */}
+                {completedRoadSvgPath && (
+                  <path 
+                    d={completedRoadSvgPath} 
+                    fill="none" 
+                    stroke="url(#completedGreenGrad)" 
+                    strokeWidth="52" 
+                    strokeLinecap="round" 
+                    strokeLinejoin="round"
+                    filter="url(#emerald-glow)"
+                    opacity="0.8"
+                  />
+                )}
+
+                {/* 4. Road Driving Surface */}
                 <path 
                   d={roadSvgPath} 
                   fill="none" 
                   stroke="url(#roadGrad)" 
-                  strokeWidth="50" 
+                  strokeWidth="48" 
                   strokeLinecap="round" 
                   strokeLinejoin="round"
+                  opacity={completedRoadSvgPath ? 0.35 : 1}
                 />
 
-                {/* White Center Dashed Dividing Highway Line */}
+                {/* 5. Centerline: White Dashed Highway Line */}
                 <path 
                   d={roadSvgPath} 
                   fill="none" 
                   stroke="#FFFFFF" 
                   strokeWidth="2.5" 
-                  strokeDasharray="14 16" 
-                  strokeOpacity="0.85"
+                  strokeDasharray="12 16" 
+                  strokeOpacity="0.85" 
                   strokeLinecap="round" 
                 />
               </svg>
@@ -1178,10 +1596,65 @@ export default function StudentLearningPage() {
                 </div>
               ))}
 
+              {/* ── ANIMATED TRAVELING EXPLORER (MASCOT ON HOVERING SKATEBOARD) ── */}
+              {characterCoords && (
+                <div
+                  style={{
+                    left: `${characterCoords.x}%`,
+                    top: `${characterCoords.y}px`,
+                    transform: 'translate(-50%, -50%)',
+                    transition: 'left 0.85s cubic-bezier(0.34, 1.25, 0.64, 1), top 0.85s cubic-bezier(0.34, 1.25, 0.64, 1)'
+                  }}
+                  className="absolute z-30 pointer-events-none select-none flex flex-col items-center"
+                >
+                  {/* Floating Speech Tag / Destination Indicator */}
+                  <div className={`mb-1 px-3 py-1 rounded-full text-[10px] font-extrabold font-mono tracking-wider shadow-lg flex items-center gap-1.5 whitespace-nowrap border ${
+                    isTraveling 
+                      ? 'bg-gradient-to-r from-[#FF6B35] to-[#FF7D47] text-white border-white scale-110 animate-bounce' 
+                      : progressPercent >= 100
+                      ? 'bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-slate-900 border-yellow-200 shadow-amber-500/30 animate-pulse font-extrabold'
+                      : 'bg-[#2B4788] text-white border-white'
+                  }`}>
+                    <span>{isTraveling ? '🚀' : progressPercent >= 100 ? '🏆' : '🛹'}</span>
+                    <span>
+                      {isTraveling 
+                        ? 'SKATING TO NEXT NODE...' 
+                        : progressPercent >= 100 
+                        ? 'SUMMIT CHAMPION • ALL NODES MASTERED' 
+                        : 'CURRENT SCOUT'}
+                    </span>
+                  </div>
+
+                  {/* Mascot Visual on Skateboard with Glow Halo */}
+                  <div className="relative">
+                    {/* Pulsing Energy Aura */}
+                    <div className="absolute -inset-2 rounded-full bg-blue-500/20 blur-md animate-pulse" />
+                    
+                    <div 
+                      className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-white dark:border-slate-800 shadow-xl overflow-hidden bg-white dark:bg-slate-900 transition-transform duration-300 ${
+                        isTraveling ? 'scale-115 rotate-6 ring-4 ring-[#FF6B35]/40' : 'hover:scale-105 ring-2 ring-blue-500/30'
+                      }`}
+                      style={{ filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.35))' }}
+                    >
+                      <Image
+                        src={mascotImg}
+                        alt="AfterCommerce Explorer Mascot"
+                        width={64}
+                        height={64}
+                        className="w-full h-full object-cover object-top"
+                        priority
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Interactive Journey Nodes along the Serpentine Path */}
               {mapNodes.map((node) => {
                 const badge = getUnitTypeBadge(node.unit.type);
                 const isSelected = activeUnit?.id === node.id;
+                const isDestination = travelingToNodeId === node.id;
+                const isLeftAligned = node.x <= 50;
 
                 return (
                   <div
@@ -1191,47 +1664,16 @@ export default function StudentLearningPage() {
                       top: `${node.y}px`,
                       transform: 'translate(-50%, -50%)'
                     }}
-                    className={`absolute z-10 flex flex-col items-center group cursor-pointer ${
-                      node.isLocked ? 'cursor-not-allowed opacity-75' : ''
+                    className={`absolute z-20 flex items-center group cursor-pointer ${
+                      node.isLocked ? 'cursor-not-allowed opacity-80' : ''
                     }`}
-                    onClick={() => {
-                      if (node.isLocked) {
-                        showToast(`🔒 Node Locked: Complete preceding lessons to unlock.`);
-                        return;
-                      }
-                      handleSelectUnit(node.unit);
-                      setViewMode('classroom');
-                    }}
+                    onClick={() => travelToNode(node.unit, node)}
                   >
-                    {/* Active Scout Position Indicator */}
-                    {isSelected && (
-                      <div className="absolute -top-9 px-3 py-1 rounded-full bg-[#2B4788] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md flex items-center gap-1.5 whitespace-nowrap z-30 border border-white">
-                        <span>🛹</span>
-                        <span>CURRENT SCOUT</span>
-                      </div>
-                    )}
-
-                    {/* Skateboarder Mascot beside Active Node */}
-                    {isSelected && (
-                      <div 
-                        className="absolute -right-20 -top-6 w-16 h-16 pointer-events-none select-none z-30 animate-pulse hidden sm:block"
-                        style={{ filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.25))' }}
-                      >
-                        <Image
-                          src={mascotImg}
-                          alt="AfterCommerce Mascot"
-                          width={64}
-                          height={64}
-                          className="object-contain"
-                        />
-                      </div>
-                    )}
-
-                    {/* Node Core Orb */}
-                    <div className="relative flex items-center justify-center">
-                      {/* Pulse Ring on Current Node */}
-                      {isSelected && (
-                        <span className="absolute w-16 h-16 rounded-full border-2 border-blue-500 dark:border-blue-400 animate-pulse" />
+                    {/* 1. Road Milestone Orb (Anchored directly on the highway) */}
+                    <div className="relative flex items-center justify-center shrink-0">
+                      {/* Active / Destination Highlight Rings */}
+                      {(isSelected || isDestination) && (
+                        <span className="absolute w-16 h-16 rounded-full border-2 border-blue-500 dark:border-blue-400 animate-ping opacity-60 pointer-events-none" />
                       )}
 
                       <div
@@ -1239,10 +1681,10 @@ export default function StudentLearningPage() {
                           node.isDone
                             ? 'bg-emerald-500 text-white border-white shadow-emerald-500/40'
                             : isSelected
-                            ? 'bg-blue-600 text-white border-white scale-110 shadow-xl shadow-blue-600/40'
+                            ? 'bg-blue-600 text-white border-white scale-110 shadow-xl shadow-blue-600/50 ring-4 ring-blue-500/20'
                             : node.isLocked
                             ? 'bg-slate-800 text-slate-400 border-slate-700 shadow-slate-900/40'
-                            : 'bg-[#2B4788] text-white border-white/90 shadow-[#2B4788]/40'
+                            : 'bg-[#2B4788] text-white border-white/90 shadow-[#2B4788]/40 hover:scale-105'
                         }`}
                         title={`Node ${node.nodeNumber}: ${node.unit.title} (${badge.label})`}
                       >
@@ -1256,8 +1698,67 @@ export default function StudentLearningPage() {
                       </div>
                     </div>
 
-                    {/* Node Title Label under Orb */}
-                    <div className={`mt-2 px-3 py-1 rounded-xl text-center max-w-[150px] transition-all shadow-xs border ${
+                    {/* 2. Horizontal Lesson Card (Wide formatted card from attachment) */}
+                    <div 
+                      className={`absolute hidden sm:flex flex-col text-left transition-all duration-300 w-[280px] md:w-[340px] p-3.5 sm:p-4 rounded-2xl border shadow-md group-hover:shadow-lg ${
+                        isLeftAligned
+                          ? 'left-16 ml-3'
+                          : 'right-16 mr-3'
+                      } ${
+                        node.isDone
+                          ? 'bg-white/95 dark:bg-slate-900/95 border-emerald-400/50 shadow-emerald-500/5 hover:border-emerald-500'
+                          : isSelected
+                          ? 'bg-white dark:bg-slate-900 border-blue-500 shadow-xl shadow-blue-500/10 ring-2 ring-blue-500/20 scale-[1.02]'
+                          : node.isLocked
+                          ? 'bg-slate-50/90 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-400'
+                          : 'bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 hover:border-blue-400'
+                      }`}
+                    >
+                      {/* Top Meta Line: Unit Type + Duration */}
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${badge.color}`}>
+                          {badge.icon} NODE {node.nodeNumber} • {badge.label}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400 font-semibold">
+                          {node.durationMinutes}m
+                        </span>
+                      </div>
+
+                      {/* Main Lesson Title */}
+                      <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 mb-1">
+                        {node.unit.title}
+                      </h4>
+
+                      {/* Module / Section Tag */}
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mb-2">
+                        Section: {node.unit.moduleTitle}
+                      </p>
+
+                      {/* Bottom Action / Status Pill */}
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                        {node.isDone ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                            <span>✓</span> Completed • Click to Review
+                          </span>
+                        ) : isSelected ? (
+                          <span className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
+                            <span>▶</span> Active Station • Enter Console
+                          </span>
+                        ) : node.isLocked ? (
+                          <span className="text-slate-400 font-medium flex items-center gap-1">
+                            <span>🔒</span> Locked Unit
+                          </span>
+                        ) : (
+                          <span className="text-[#2B4788] dark:text-blue-400 font-bold flex items-center gap-1">
+                            <span>➔</span> Travel to Node
+                          </span>
+                        )}
+                        <span className="text-slate-400 font-mono text-[10px]">+{node.durationMinutes * 5} XP</span>
+                      </div>
+                    </div>
+
+                    {/* Mobile Compact Label (< sm screens) */}
+                    <div className={`sm:hidden absolute top-14 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-xl text-center w-36 transition-all shadow-xs border ${
                       isSelected
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-transparent font-bold scale-105'
                         : node.isDone
@@ -1266,7 +1767,7 @@ export default function StudentLearningPage() {
                         ? 'bg-slate-100 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-slate-800'
                         : 'bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-800 font-semibold'
                     }`}>
-                      <p className="text-[11px] truncate leading-tight">
+                      <p className="text-[10px] truncate leading-tight font-medium">
                         {node.nodeNumber}. {node.unit.title}
                       </p>
                     </div>
@@ -1274,27 +1775,35 @@ export default function StudentLearningPage() {
                 );
               })}
 
-              {/* Final Summit / Certification Goal Trophy at the base */}
+              {/* Final Course Summit / Certification Apex */}
               <div 
-                style={{ top: `${(mapNodes[mapNodes.length - 1]?.y || 1200) + 110}px` }}
-                className="absolute z-20 flex flex-col items-center text-center pb-12 cursor-pointer group"
+                style={{ top: `${(mapNodes[mapNodes.length - 1]?.y || 1200) + 140}px` }}
+                className="absolute z-20 flex flex-col items-center text-center pb-16 cursor-pointer group"
                 onClick={() => {
-                  const lastNode = mapNodes[mapNodes.length - 1];
-                  if (lastNode && !lastNode.isLocked) {
-                    handleSelectUnit(lastNode.unit);
-                    setViewMode('classroom');
+                  if (progressPercent >= 100) {
+                    setShowConfetti(true);
+                    showToast('🎉 Course Summit Mastered! Accredited credential ready.');
+                  } else {
+                    showToast(`🏆 Complete all ${totalUnitsCount} nodes to certify at the Summit.`);
                   }
                 }}
               >
-                <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 border-4 border-white shadow-xl flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">
+                <div className={`w-20 h-20 rounded-full flex items-center justify-center text-4xl shadow-2xl transition-transform group-hover:scale-110 border-4 ${
+                  progressPercent >= 100
+                    ? 'bg-gradient-to-tr from-amber-400 to-yellow-300 border-white shadow-amber-500/40 animate-pulse'
+                    : 'bg-gradient-to-tr from-slate-700 to-slate-900 border-slate-600 shadow-slate-900/40 text-slate-400'
+                }`}>
                   🏆
                 </div>
-                <div className="mt-2.5 px-4 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/40 shadow-md">
-                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider font-mono block">
-                    EXPEDITION SUMMIT
+
+                <div className="mt-3 px-5 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/40 shadow-lg max-w-xs sm:max-w-sm">
+                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider font-mono block mb-0.5">
+                    COURSE SUMMIT APEX
                   </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {progressPercent >= 100 ? '🎉 Industry Credential Mastered!' : `Master all ${totalUnitsCount} nodes to certify`}
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                    {progressPercent >= 100 
+                      ? '🎉 Course 100% Mastered! Click to Celebrate' 
+                      : `Master all ${totalUnitsCount} nodes to unlock Certification`}
                   </span>
                 </div>
               </div>
@@ -1373,6 +1882,279 @@ export default function StudentLearningPage() {
                 <span>→</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MANDATORY STUDENT KYC PROFILE ONBOARDING GATE (1-TIME SUBMISSION) ── */}
+      {showMandatoryKycModal && (
+        <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-300">
+          
+          {/* Subtle Dotted Matrix Texture */}
+          <div 
+            className="fixed inset-0 pointer-events-none opacity-20"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.4) 1.2px, transparent 1.2px)',
+              backgroundSize: '24px 24px'
+            }}
+          />
+
+          <div className="relative bg-white dark:bg-[#0D1526] rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 my-8 overflow-hidden">
+            
+            {/* Top Accent Ribbon */}
+            <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 via-indigo-500 to-emerald-500" />
+
+            {/* Header with Mascot and Badge */}
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-6 pt-2">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border-2 border-blue-500/30 flex items-center justify-center text-3xl shadow-sm shrink-0 overflow-hidden">
+                <Image
+                  src={mascotImg}
+                  alt="Atlas Mascot"
+                  width={48}
+                  height={48}
+                  className="object-cover"
+                />
+              </div>
+              <div className="text-center sm:text-left">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 mb-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  Mandatory Verification Profile
+                </div>
+                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  Complete Your Student Profile
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Required before accessing the course curriculum. Please provide accurate details for cohort certification.
+                </p>
+              </div>
+            </div>
+
+            {/* Error Notification Banner */}
+            {kycError && (
+              <div className="mb-5 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
+                <span>⚠️</span>
+                <span>{kycError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitKyc} className="space-y-5">
+              
+              {/* Profile Photo Uploader */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center gap-4">
+                <div className="relative w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 border-2 border-blue-500 overflow-hidden shrink-0 shadow-sm">
+                  {kycAvatarPreview ? (
+                    <img 
+                      src={kycAvatarPreview} 
+                      alt="Profile preview" 
+                      className="w-full h-full object-cover" 
+                    />
+                  ) : studentUser?.avatar_url ? (
+                    <img 
+                      src={studentUser.avatar_url} 
+                      alt="Avatar" 
+                      className="w-full h-full object-cover" 
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-xl text-slate-400">
+                      👤
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+                    Student Profile Photo
+                  </label>
+                  <p className="text-[11px] text-slate-400 mb-2">
+                    Upload your picture to display across leaderboards and course badges.
+                  </p>
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 font-bold text-xs cursor-pointer border border-blue-200/60 dark:border-blue-800 transition-colors">
+                    <span>📷 Browse Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleKycAvatarChange}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Dynamic Admin-Configured KYC Fields */}
+              <div className="space-y-4 max-h-[42vh] overflow-y-auto pr-1">
+                {kycFormData?.fields && kycFormData.fields.length > 0 ? (
+                  kycFormData.fields.map((field) => (
+                    <div key={field._id} className="space-y-1">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {field.field_label}
+                        {field.is_required && <span className="text-red-500 ml-1">*</span>}
+                      </label>
+                      
+                      {field.description && (
+                        <p className="text-[11px] text-slate-400">{field.description}</p>
+                      )}
+
+                      {field.field_type === 'TEXT' && (
+                        <input
+                          type="text"
+                          required={field.is_required}
+                          value={kycAnswers[field.field_name] || ''}
+                          onChange={(e) =>
+                            setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
+                          }
+                          placeholder={`Enter your ${field.field_label.toLowerCase()}`}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                      )}
+
+                      {field.field_type === 'NUMBER' && (
+                        <input
+                          type="number"
+                          required={field.is_required}
+                          value={kycAnswers[field.field_name] || ''}
+                          onChange={(e) =>
+                            setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
+                          }
+                          placeholder="e.g. 25"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                      )}
+
+                      {field.field_type === 'DROPDOWN' && (
+                        <select
+                          required={field.is_required}
+                          value={kycAnswers[field.field_name] || ''}
+                          onChange={(e) =>
+                            setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
+                        >
+                          <option value="">-- Select an option --</option>
+                          {(field.options || []).map((opt, oIdx) => (
+                            <option key={oIdx} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {field.field_type === 'TEXTAREA' && (
+                        <textarea
+                          required={field.is_required}
+                          rows={3}
+                          value={kycAnswers[field.field_name] || ''}
+                          onChange={(e) =>
+                            setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
+                          }
+                          placeholder={`Please enter details...`}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none resize-none"
+                        />
+                      )}
+
+                      {field.field_type === 'FILE' && (
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-300 cursor-pointer flex items-center gap-2">
+                            <span>📎 Attach File</span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (f) {
+                                  try {
+                                    showToast('Uploading document...');
+                                    const res = await uploadStudentDocument(f);
+                                    if (res?.success && res.data?.url) {
+                                      setKycAnswers({
+                                        ...kycAnswers,
+                                        [field.field_name]: res.data.url
+                                      });
+                                      showToast('✓ Document attached successfully!');
+                                    }
+                                  } catch (err) {
+                                    showToast('Failed to upload document.');
+                                  }
+                                }
+                              }}
+                            />
+                          </label>
+                          {kycAnswers[field.field_name] && (
+                            <span className="text-emerald-500 text-xs font-semibold flex items-center gap-1">
+                              <span>✓</span> File attached
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  /* Fallback default fields if no custom fields are created yet */
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Full Legal Name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        defaultValue={studentUser?.name || ''}
+                        onChange={(e) => setKycAnswers({ ...kycAnswers, full_name: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Contact Phone / WhatsApp <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+91 9876543210"
+                        defaultValue={studentUser?.phone || ''}
+                        onChange={(e) => setKycAnswers({ ...kycAnswers, phone: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Current City / Location <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Bangalore, India"
+                        onChange={(e) => setKycAnswers({ ...kycAnswers, city: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Submit CTA */}
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={isSubmittingKyc}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-600 hover:opacity-95 text-white font-extrabold text-sm shadow-lg shadow-blue-500/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingKyc ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Verifying & Saving Profile...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Save Profile & Enter Course</span>
+                      <span>➔</span>
+                    </>
+                  )}
+                </button>
+                <p className="text-[10px] text-center text-slate-400 mt-2 font-mono">
+                  🔒 Strictly encrypted & verified according to cohort guidelines.
+                </p>
+              </div>
+
+            </form>
           </div>
         </div>
       )}

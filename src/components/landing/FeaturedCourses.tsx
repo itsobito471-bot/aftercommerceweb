@@ -15,6 +15,7 @@ interface CourseItem {
   price: string;
   status?: string;
   isEnrolled?: boolean;
+  isCompleted?: boolean;
 }
 
 const DEFAULT_COURSES: CourseItem[] = [
@@ -107,11 +108,17 @@ export default function FeaturedCourses() {
           getStudentProgress().catch(() => null)
         ]);
 
-        const enrolledIds = new Set(
-          (progressRes?.enrollments || [])
-            .filter((e: any) => e.status === 'ACTIVE')
-            .map((e: any) => e.course?._id || e.course?.id || e.course_id)
-        );
+        const enrollments = progressRes?.enrollments || [];
+        const enrolledMap = new Map<string, { isEnrolled: boolean; isCompleted: boolean }>();
+        enrollments.forEach((e: any) => {
+          if (['ACTIVE', 'COMPLETED'].includes(e.status)) {
+            const cId = String(e.course?._id || e.course?.id || e.course_id || '');
+            if (cId) {
+              const isComp = e.status === 'COMPLETED' || e.progress >= 100 || Boolean(e.is_completed);
+              enrolledMap.set(cId, { isEnrolled: true, isCompleted: isComp });
+            }
+          }
+        });
 
         if (isMounted && res.success && Array.isArray(res.data) && res.data.length > 0) {
           const mapped: CourseItem[] = res.data.map((c: any, idx: number) => {
@@ -127,6 +134,8 @@ export default function FeaturedCourses() {
               ? c.category_id.name.toUpperCase()
               : 'ACCREDITED TRACK';
 
+            const enrInfo = enrolledMap.get(String(c._id)) || { isEnrolled: false, isCompleted: false };
+
             return {
               id: c._id,
               category: catName,
@@ -137,7 +146,8 @@ export default function FeaturedCourses() {
               nodes: c.unitsCount ?? c.modulesCount ?? 0,
               price: priceStr,
               status: c.status || 'published',
-              isEnrolled: enrolledIds.has(c._id)
+              isEnrolled: enrInfo.isEnrolled,
+              isCompleted: enrInfo.isCompleted
             };
           });
 
@@ -376,13 +386,23 @@ export default function FeaturedCourses() {
                         }}
                       />
 
+                      {/* Animated Continuous Shine Sweep on Center Active Card */}
+                      {isCenter && (
+                        <div className="absolute inset-0 rounded-3xl pointer-events-none bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shine-sweep z-10" />
+                      )}
+
                       {/* Header Row: Category Pill & Status Badge */}
                       <div className="relative z-30 flex items-center justify-between gap-2">
                         <span className="px-3 py-1 rounded-md bg-white text-[#1E3BB8] font-mono text-[10px] sm:text-[11px] font-bold tracking-wider uppercase shadow-sm truncate max-w-[170px]">
                           {course.category}
                         </span>
 
-                        {course.isEnrolled ? (
+                        {course.isCompleted ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-mono text-[10px] font-extrabold shadow-sm uppercase tracking-wider backdrop-blur-sm">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                            <span>MASTERED ✓</span>
+                          </span>
+                        ) : course.isEnrolled ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-mono text-[10px] font-extrabold shadow-sm uppercase tracking-wider backdrop-blur-sm">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                             <span>ENROLLED</span>
@@ -434,14 +454,20 @@ export default function FeaturedCourses() {
 
                       {/* Footer Row: Price Tag & Inspect Button */}
                       <div className="relative z-30 pt-3.5 border-t border-white/15 flex items-center justify-between gap-3">
-                        <div className="px-3.5 py-1.5 sm:py-2 rounded-xl bg-white text-[#1A1A2E] font-extrabold text-sm sm:text-base font-mono shadow-sm">
-                          {course.price}
+                        <div className={`px-3.5 py-1.5 sm:py-2 rounded-xl font-extrabold text-sm sm:text-base font-mono shadow-sm ${
+                          course.isCompleted
+                            ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                            : course.isEnrolled
+                            ? 'bg-blue-500/20 text-blue-100 border border-blue-400/30'
+                            : 'bg-white text-[#1A1A2E]'
+                        }`}>
+                          {course.isCompleted ? '✓ Completed' : course.isEnrolled ? 'Active Access' : course.price}
                         </div>
 
                         <button
                           onClick={(e) => handleOpenCourse(e, course.id, course.isEnrolled)}
                           className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md transition-all transform active:scale-95 cursor-pointer ${
-                            course.isEnrolled
+                            course.isCompleted || course.isEnrolled
                               ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 shadow-emerald-500/30'
                               : isComingSoon 
                                 ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-orange-500/30'
@@ -449,7 +475,9 @@ export default function FeaturedCourses() {
                           }`}
                         >
                           <span>
-                            {course.isEnrolled 
+                            {course.isCompleted
+                              ? 'Review Course'
+                              : course.isEnrolled 
                               ? 'Continue Track' 
                               : isComingSoon 
                                 ? 'Preview Syllabus' 

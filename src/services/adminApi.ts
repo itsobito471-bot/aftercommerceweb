@@ -478,3 +478,106 @@ export const getCoursePriceHistory = async (id: string): Promise<{ success: bool
   const response = await adminApi.get<{ success: boolean; count: number; current_pricing: any; data: any[] }>(`/api/admin/courses/${id}/price-history`);
   return response.data;
 };
+
+// ==========================================
+// STUDENT PAYOUTS & REFERRAL SYSTEM CONFIG
+// ==========================================
+
+export interface AdminPayoutItem {
+  _id: string;
+  user_id: {
+    _id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    wallet_balance: number;
+    avatar_url?: string;
+  };
+  amount: number;
+  payout_method: 'UPI' | 'BANK_TRANSFER';
+  payout_details: string;
+  status: 'PENDING' | 'PAID' | 'REJECTED';
+  payment_proof_url?: string | null;
+  admin_transaction_id?: string | null;
+  admin_note?: string | null;
+  createdAt: string;
+  processed_at?: string | null;
+}
+
+export const getAllPayoutRequests = async (status?: string): Promise<{
+  success: boolean;
+  count: number;
+  data: AdminPayoutItem[];
+}> => {
+  const url = status ? `/api/admin/payouts?status=${status}` : '/api/admin/payouts';
+  const response = await adminApi.get(url);
+  return response.data;
+};
+
+export const processAdminPayout = async (
+  id: string,
+  data: { admin_transaction_id: string; payment_proof_url: string; admin_note?: string }
+): Promise<{
+  success: boolean;
+  message: string;
+  data: AdminPayoutItem;
+}> => {
+  const response = await adminApi.post(`/api/admin/payouts/${id}/pay`, data);
+  return response.data;
+};
+
+export const rejectAdminPayout = async (
+  id: string,
+  data: { reason: string }
+): Promise<{
+  success: boolean;
+  message: string;
+  data: AdminPayoutItem;
+}> => {
+  const response = await adminApi.post(`/api/admin/payouts/${id}/reject`, data);
+  return response.data;
+};
+
+export const getReferralSettings = async (): Promise<{
+  success: boolean;
+  data: {
+    referral_unlock_months: number;
+    referral_discount_percentage: number;
+    referral_commission_percentage: number;
+    minimum_withdrawal_amount: number;
+  };
+}> => {
+  const response = await adminApi.get('/api/admin/payouts/settings/referral');
+  return response.data;
+};
+
+export const updateReferralSettings = async (data: {
+  referral_unlock_months: number;
+  referral_discount_percentage: number;
+  referral_commission_percentage: number;
+  minimum_withdrawal_amount: number;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: any;
+}> => {
+  const response = await adminApi.put('/api/admin/payouts/settings/referral', data);
+  return response.data;
+};
+
+export const uploadPayoutProofScreenshot = async (file: File): Promise<{
+  success: boolean;
+  data: {
+    _id: string;
+    url: string;
+    direct_url?: string;
+  };
+}> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await adminApi.post('/api/admin/documents/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+

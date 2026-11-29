@@ -81,8 +81,8 @@ export default function LandingPage() {
                   : 'opacity-0 translate-y-12 scale-[0.98]'
               }`}
             >
-              <div className="absolute top-0 right-0 w-96 h-96 bg-[#2B4788]/30 rounded-full filter blur-3xl pointer-events-none" />
-              <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#FF6B35]/20 rounded-full filter blur-3xl pointer-events-none" />
+              <div className="absolute top-0 right-0 w-96 h-96 bg-[#2B4788]/30 rounded-full filter blur-3xl pointer-events-none animate-pulse-slow" />
+              <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#FF6B35]/20 rounded-full filter blur-3xl pointer-events-none animate-pulse-glow" />
 
               <div className="relative z-10 max-w-2xl">
                 {/* AFTER COMMERCE PLATFORM OS */}
@@ -115,10 +115,11 @@ export default function LandingPage() {
                 >
                   <Link
                     href="/onboarding"
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+                    className="relative overflow-hidden group inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#FF7D47] to-[#FF6B35] hover:from-[#ff8c5a] hover:to-[#ff7642] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 hover:scale-105 active:scale-95"
                   >
+                    <div className="absolute inset-0 bg-white/20 animate-shine-sweep pointer-events-none" />
                     <span>GET STARTED NOW</span>
-                    <span>→</span>
+                    <span className="font-bold transition-transform group-hover:translate-x-1">→</span>
                   </Link>
                   <Link
                     href="/admin-login"

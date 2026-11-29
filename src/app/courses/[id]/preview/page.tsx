@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/landing/Navbar';
+import MascotLoader from '@/components/common/MascotLoader';
 import { getPublicCoursePreview, getUserToken } from '@/services/userApi';
 
 function renderCleanHtml(rawHtml?: string) {
@@ -48,6 +49,53 @@ export default function CoursePreviewPage() {
 
   // Confirmation Modal State: "Are you sure you want to enroll?"
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+  // Scroll Reveal Animations State
+  const [visibleSections, setVisibleSections] = useState<Record<string, boolean>>({});
+  const [showMobileFloatingBar, setShowMobileFloatingBar] = useState(false);
+
+  // Scroll detection for Mobile Floating Action Bar
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrollY = window.scrollY || document.documentElement.scrollTop;
+      setShowMobileFloatingBar(scrollY > 380);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // IntersectionObserver for staggered scroll reveals
+  useEffect(() => {
+    if (loading) return;
+
+    // Trigger hero immediately after loading finishes
+    const timer = setTimeout(() => {
+      setVisibleSections((prev) => ({ ...prev, hero: true }));
+    }, 80);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const id = entry.target.getAttribute('data-reveal-id');
+            if (id) {
+              setVisibleSections((prev) => ({ ...prev, [id]: true }));
+            }
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    const elements = document.querySelectorAll('[data-reveal-id]');
+    elements.forEach((el) => observer.observe(el));
+
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [loading]);
 
   useEffect(() => {
     if (!courseId) return;
@@ -134,13 +182,14 @@ export default function CoursePreviewPage() {
     : rawDescriptionText;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white pb-24">
-      {/* Background Dot Matrix */}
+    <div className="min-h-screen bg-[#F8F9FC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white pb-24 relative">
+      {/* ── SIGNATURE DOTTED MATRIX BACKGROUND (MATCHING LANDING PAGE) ── */}
       <div 
-        className="fixed inset-0 pointer-events-none opacity-40 z-0"
+        className="fixed inset-0 pointer-events-none z-0"
         style={{
-          backgroundImage: 'radial-gradient(#94A3B8 1px, transparent 1px)',
-          backgroundSize: '24px 24px'
+          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.22) 1.2px, transparent 1.2px)',
+          backgroundSize: '28px 28px',
+          backgroundColor: '#F8F9FC'
         }}
       />
 
@@ -174,11 +223,89 @@ export default function CoursePreviewPage() {
           </button>
         </div>
 
-        {/* Loading State */}
+        {/* ════════════════════════════════════════════════════════════════
+            ENHANCED SKELETON LOADING STATE WITH ANIMATED SHIMMER & MASCOT
+           ════════════════════════════════════════════════════════════════ */}
         {loading && (
-          <div className="py-24 flex flex-col items-center justify-center gap-3">
-            <div className="w-10 h-10 border-4 border-indigo-600/30 border-t-[#2B4788] rounded-full animate-spin" />
-            <p className="text-sm font-semibold text-slate-500">Loading course curriculum and syllabus...</p>
+          <div className="space-y-8 animate-fade-in-up">
+            {/* Mascot Header */}
+            <div className="py-6 flex flex-col items-center justify-center">
+              <MascotLoader
+                variant="loading"
+                size="md"
+                title="Loading Course Curriculum & Syllabus"
+                subtitle="Decrypting syllabus modules, lesson nodes, and verified educator details..."
+              />
+            </div>
+
+            {/* Skeleton Hero Banner */}
+            <div className="rounded-3xl border border-slate-200/80 bg-white/80 backdrop-blur-sm p-6 sm:p-10 shadow-sm space-y-4 relative overflow-hidden">
+              <div className="flex gap-2">
+                <div className="w-28 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+                <div className="w-24 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+                <div className="w-20 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+              </div>
+              <div className="w-3/4 h-10 bg-slate-200/90 rounded-2xl animate-pulse" />
+              <div className="space-y-2 max-w-2xl">
+                <div className="w-full h-4 bg-slate-200/70 rounded animate-pulse" />
+                <div className="w-4/5 h-4 bg-slate-200/70 rounded animate-pulse" />
+              </div>
+              <div className="pt-4 border-t border-slate-100 flex gap-6">
+                <div className="w-36 h-6 bg-slate-200/80 rounded animate-pulse" />
+                <div className="w-28 h-6 bg-slate-200/80 rounded animate-pulse" />
+                <div className="w-24 h-6 bg-slate-200/80 rounded animate-pulse" />
+              </div>
+            </div>
+
+            {/* Skeleton 2-Column Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Column (8 cols) */}
+              <div className="lg:col-span-8 space-y-8">
+                {/* Overview Skeleton */}
+                <div className="bg-white/80 rounded-3xl border border-slate-200/80 p-6 sm:p-8 space-y-3">
+                  <div className="w-48 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+                  <div className="w-full h-4 bg-slate-200/70 rounded animate-pulse" />
+                  <div className="w-5/6 h-4 bg-slate-200/70 rounded animate-pulse" />
+                  <div className="w-3/4 h-4 bg-slate-200/70 rounded animate-pulse" />
+                </div>
+
+                {/* Modules Accordion Skeleton */}
+                <div className="bg-white/80 rounded-3xl border border-slate-200/80 p-6 sm:p-8 space-y-4">
+                  <div className="w-56 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+                  <div className="space-y-3">
+                    <div className="h-16 bg-slate-200/60 rounded-2xl animate-pulse" />
+                    <div className="h-16 bg-slate-200/60 rounded-2xl animate-pulse" />
+                    <div className="h-16 bg-slate-200/60 rounded-2xl animate-pulse" />
+                  </div>
+                </div>
+
+                {/* Deliverables Skeleton */}
+                <div className="bg-white/80 rounded-3xl border border-slate-200/80 p-6 sm:p-8 space-y-4">
+                  <div className="w-64 h-6 bg-slate-200/90 rounded-md animate-pulse" />
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="h-28 bg-slate-200/60 rounded-2xl animate-pulse" />
+                    <div className="h-28 bg-slate-200/60 rounded-2xl animate-pulse" />
+                    <div className="h-28 bg-slate-200/60 rounded-2xl animate-pulse" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column (4 cols) */}
+              <div className="lg:col-span-4 space-y-4">
+                <div className="rounded-3xl bg-white/80 border border-slate-200/80 p-6 sm:p-7 space-y-6">
+                  <div className="space-y-2">
+                    <div className="w-32 h-4 bg-slate-200/80 rounded animate-pulse" />
+                    <div className="w-44 h-10 bg-slate-200/90 rounded-xl animate-pulse" />
+                  </div>
+                  <div className="h-14 bg-gradient-to-r from-orange-200 to-orange-300 rounded-2xl animate-pulse" />
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className="w-full h-3.5 bg-slate-200/70 rounded animate-pulse" />
+                    <div className="w-5/6 h-3.5 bg-slate-200/70 rounded animate-pulse" />
+                    <div className="w-4/5 h-3.5 bg-slate-200/70 rounded animate-pulse" />
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -256,7 +383,12 @@ export default function CoursePreviewPage() {
             {/* ════════════════════════════════════════════════════════════════
                 1. CLEAN BALANCED HERO BANNER
                ════════════════════════════════════════════════════════════════ */}
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:p-10 shadow-sm relative overflow-hidden">
+            <div 
+              data-reveal-id="hero"
+              className={`rounded-3xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-6 sm:p-8 lg:p-10 shadow-sm relative overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                visibleSections['hero'] ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-8 scale-[0.98]'
+              }`}
+            >
               <div className="max-w-4xl space-y-4">
                 
                 {/* Badges & Meta Row */}
@@ -344,7 +476,12 @@ export default function CoursePreviewPage() {
               <div className="lg:col-span-8 space-y-8">
                 
                 {/* CARD 1: DETAILED PROGRAM OVERVIEW */}
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-4">
+                <div 
+                  data-reveal-id="overview"
+                  className={`bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-4 transition-all duration-700 delay-100 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    visibleSections['overview'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+                  }`}
+                >
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
                       <span>📖</span>
@@ -363,7 +500,12 @@ export default function CoursePreviewPage() {
                 </div>
 
                 {/* CARD 2: COMPLETE CURRICULUM MODULES & UNITS ACCORDION */}
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+                <div 
+                  data-reveal-id="curriculum"
+                  className={`bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-5 transition-all duration-700 delay-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    visibleSections['curriculum'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
                       <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -379,7 +521,7 @@ export default function CoursePreviewPage() {
                     </span>
                   </div>
 
-                  {/* Modules Accordion List */}
+                  {/* Modules Accordion List with staggered delay */}
                   <div className="space-y-3 pt-2">
                     {(courseData?.modules || []).map((mod: any, mIdx: number) => {
                       const isExpanded = Boolean(expandedModules[mod.id]);
@@ -388,12 +530,12 @@ export default function CoursePreviewPage() {
                       return (
                         <div 
                           key={mod.id || mIdx}
-                          className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-xs transition-all hover:border-slate-300"
+                          className="rounded-2xl border border-slate-200/90 overflow-hidden bg-white shadow-xs transition-all duration-300 hover:border-blue-300 hover:shadow-sm"
                         >
                           {/* Module Header Bar */}
                           <div 
                             onClick={() => toggleModule(mod.id)}
-                            className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors select-none"
+                            className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50/80 transition-colors select-none"
                           >
                             <div className="flex items-start gap-3 min-w-0">
                               <span className="w-8 h-8 rounded-xl bg-blue-50 text-[#2B4788] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 border border-blue-100">
@@ -415,7 +557,7 @@ export default function CoursePreviewPage() {
                               <span className="text-xs font-mono font-bold text-slate-400">
                                 {unitCount} units
                               </span>
-                              <span className={`text-slate-400 text-xs transform transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
+                              <span className={`text-slate-400 text-xs transform transition-transform duration-300 ${isExpanded ? 'rotate-180 text-blue-600' : ''}`}>
                                 ▼
                               </span>
                             </div>
@@ -423,7 +565,7 @@ export default function CoursePreviewPage() {
 
                           {/* Units List inside Module */}
                           {isExpanded && (
-                            <div className="p-3 sm:p-4 bg-slate-50/70 border-t border-slate-100 space-y-2">
+                            <div className="p-3 sm:p-4 bg-slate-50/70 border-t border-slate-100 space-y-2 animate-in fade-in duration-200">
                               {mod.units?.map((unit: any, uIdx: number) => {
                                 const isSelected = selectedUnit?.id === unit.id;
 
@@ -431,10 +573,10 @@ export default function CoursePreviewPage() {
                                   <div
                                     key={unit.id || uIdx}
                                     onClick={() => setSelectedUnit(unit)}
-                                    className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-all ${
+                                    className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-all duration-200 ${
                                       isSelected 
-                                        ? 'bg-white border-[#2B4788] shadow-xs text-slate-900 font-bold ring-2 ring-[#2B4788]/10' 
-                                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                                        ? 'bg-white border-[#2B4788] shadow-xs text-slate-900 font-bold ring-2 ring-[#2B4788]/10 scale-[1.01]' 
+                                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700 hover:translate-x-0.5'
                                     }`}
                                   >
                                     <div className="flex items-center gap-3 min-w-0">
@@ -472,7 +614,7 @@ export default function CoursePreviewPage() {
 
                   {/* Selected Lesson Objectives Preview Box */}
                   {selectedUnit && (
-                    <div className="mt-4 p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="mt-4 p-5 rounded-2xl bg-gradient-to-r from-slate-50 to-blue-50/30 border border-slate-200/90 space-y-2 animate-in fade-in zoom-in-95 duration-200">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-700">
                           SELECTED LESSON SYNOPSIS
@@ -493,14 +635,19 @@ export default function CoursePreviewPage() {
                 </div>
 
                 {/* CARD 3: ACCREDITED DELIVERABLES & TOOLSETS */}
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+                <div 
+                  data-reveal-id="deliverables"
+                  className={`bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-5 transition-all duration-700 delay-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    visibleSections['deliverables'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+                  }`}
+                >
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
                     <span>✨</span>
-                    <span>What's Included in This Program</span>
+                    <span>What&apos;s Included in This Program</span>
                   </h3>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-200">
                       <span className="text-2xl">🎓</span>
                       <h4 className="font-bold text-sm text-slate-900">Accredited Certificate</h4>
                       <p className="text-xs text-slate-500 leading-relaxed">
@@ -508,7 +655,7 @@ export default function CoursePreviewPage() {
                       </p>
                     </div>
 
-                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-200">
                       <span className="text-2xl">⚡</span>
                       <h4 className="font-bold text-sm text-slate-900">Interactive Console</h4>
                       <p className="text-xs text-slate-500 leading-relaxed">
@@ -516,7 +663,7 @@ export default function CoursePreviewPage() {
                       </p>
                     </div>
 
-                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-200">
                       <span className="text-2xl">🤝</span>
                       <h4 className="font-bold text-sm text-slate-900">Faculty Mentorship</h4>
                       <p className="text-xs text-slate-500 leading-relaxed">
@@ -529,8 +676,13 @@ export default function CoursePreviewPage() {
               </div>
 
               {/* ── RIGHT COLUMN: STICKY ENROLLMENT & INVESTMENT CARD (4 COLS) ── */}
-              <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-                <div className="rounded-3xl bg-white border border-slate-200 shadow-md p-6 sm:p-7 space-y-6">
+              <div 
+                data-reveal-id="sticky-card"
+                className={`lg:col-span-4 lg:sticky lg:top-24 space-y-4 transition-all duration-700 delay-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  visibleSections['sticky-card'] ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+                }`}
+              >
+                <div className="rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-md p-6 sm:p-7 space-y-6 hover:shadow-lg transition-shadow">
                   
                   {/* Pricing Header */}
                   <div>
@@ -639,7 +791,9 @@ export default function CoursePreviewPage() {
             {/* ════════════════════════════════════════════════════════════════
                 3. MOBILE FLOATING CHECKOUT ACTION BAR (< 1024px)
                ════════════════════════════════════════════════════════════════ */}
-            <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3.5 shadow-2xl flex items-center justify-between gap-4">
+            <div className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3.5 shadow-2xl flex items-center justify-between gap-4 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              showMobileFloatingBar ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
+            }`}>
               <div>
                 <span className="text-[10px] font-mono text-slate-400 block uppercase">Admission Fee</span>
                 <span className="text-xl font-black text-slate-900 font-mono">

@@ -61,6 +61,9 @@ interface CourseItem {
   duration_minutes?: number;
   status?: string;
   has_setup?: boolean;
+  is_enrolled?: boolean;
+  is_completed?: boolean;
+  enrollment_status?: string;
 }
 
 interface UserEnrollmentProgress {
@@ -72,6 +75,7 @@ interface UserEnrollmentProgress {
   nodesLeft: number;
   xp: number;
   status: string;
+  is_completed?: boolean;
   last_accessed_unit_id?: string;
   completed_unit_ids?: string[];
 }
@@ -127,23 +131,32 @@ export default function CoursesCatalogPage() {
         }
 
         // Real Student Enrollments
+        let hasActiveOrCompleted = false;
         if (progressRes && progressRes.success) {
           if (progressRes.data) {
             setActiveProgress(progressRes.data);
-            setActiveTerritoryTab('claimed');
+            hasActiveOrCompleted = true;
           } else {
             setActiveProgress(null);
           }
           if (Array.isArray(progressRes.enrollments) && progressRes.enrollments.length > 0) {
             setAllEnrollments(progressRes.enrollments);
-            setActiveTerritoryTab('claimed');
+            hasActiveOrCompleted = true;
           } else {
             setAllEnrollments([]);
-            setActiveTerritoryTab('uncharted');
           }
         } else {
           setActiveProgress(null);
           setAllEnrollments([]);
+        }
+
+        if (coursesRes && Array.isArray(coursesRes.data) && coursesRes.data.some((c: any) => c.is_enrolled)) {
+          hasActiveOrCompleted = true;
+        }
+
+        if (hasActiveOrCompleted) {
+          setActiveTerritoryTab('claimed');
+        } else {
           setActiveTerritoryTab('uncharted');
         }
       } catch (err: any) {
@@ -163,8 +176,21 @@ export default function CoursesCatalogPage() {
 
   // Compute stats for Atlas Hero
   const totalCoursesCount = courses.length;
-  const claimedEnrollments = allEnrollments.filter(e => e.status === 'ACTIVE');
-  const claimedCount = claimedEnrollments.length;
+  const claimedCount = useMemo(() => {
+    const ids = new Set<string>();
+    allEnrollments.forEach(e => {
+      if (['ACTIVE', 'COMPLETED', 'active', 'completed'].includes(e.status)) {
+        const cid = String((e.course as any)?._id || (e.course as any)?.id || (e as any).course_id || (e as any).course || '');
+        if (cid) ids.add(cid);
+      }
+    });
+    courses.forEach(c => {
+      if (c.is_enrolled) {
+        ids.add(String(c._id));
+      }
+    });
+    return ids.size;
+  }, [allEnrollments, courses]);
   const unchartedCount = Math.max(0, totalCoursesCount - claimedCount);
 
   // Overall platform / user progress calculations
@@ -217,13 +243,25 @@ export default function CoursesCatalogPage() {
   // Filtered courses based on active tab, category, search, and sorting
   const filteredCourses = useMemo(() => {
     let result = [...courses];
-    const enrolledIds = new Set(allEnrollments.filter(e => e.status === 'ACTIVE').map(e => e.course?._id || e.course?.id));
+    const enrolledIds = new Set<string>();
+    allEnrollments.forEach(e => {
+      if (['ACTIVE', 'COMPLETED', 'active', 'completed'].includes(e.status)) {
+        const cid = String((e.course as any)?._id || (e.course as any)?.id || (e as any).course_id || (e as any).course || '');
+        if (cid) enrolledIds.add(cid);
+      }
+    });
+    courses.forEach(c => {
+      if (c.is_enrolled) {
+        enrolledIds.add(String(c._id));
+        if (c.id) enrolledIds.add(String(c.id));
+      }
+    });
 
     // Filter by Claimed vs Uncharted
     if (activeTerritoryTab === 'claimed') {
-      result = result.filter(c => enrolledIds.has(c._id));
+      result = result.filter(c => enrolledIds.has(String(c._id)) || enrolledIds.has(String(c.id || '')) || Boolean(c.is_enrolled));
     } else if (activeTerritoryTab === 'uncharted') {
-      result = result.filter(c => !enrolledIds.has(c._id));
+      result = result.filter(c => !enrolledIds.has(String(c._id)) && !enrolledIds.has(String(c.id || '')) && !c.is_enrolled);
     }
 
     // Filter by category
@@ -277,20 +315,29 @@ export default function CoursesCatalogPage() {
   // Navigation handlers
   const handleCourseAction = (courseId: string, isEnrolled: boolean) => {
     if (isEnrolled) {
-      router.push(`/onboarding?courseId=${courseId}`);
+      router.push(`/learn/${courseId}`);
     } else {
       router.push(`/courses/${courseId}/preview`);
     }
   };
 
+  const handleBack = () => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push('/');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white relative pb-24">
-      {/* Background Dot Texture */}
+    <div className="min-h-screen bg-[#F8F9FC] text-slate-800 font-['Poppins',sans-serif] selection:bg-blue-600 selection:text-white relative pb-24">
+      {/* ── SIGNATURE DOTTED MATRIX BACKGROUND (MATCHING LANDING PAGE) ── */}
       <div 
-        className="fixed inset-0 pointer-events-none opacity-50 z-0"
+        className="fixed inset-0 pointer-events-none z-0"
         style={{
-          backgroundImage: 'radial-gradient(#94A3B8 1px, transparent 1px)',
-          backgroundSize: '24px 24px'
+          backgroundImage: 'radial-gradient(rgba(30, 41, 59, 0.22) 1.2px, transparent 1.2px)',
+          backgroundSize: '28px 28px',
+          backgroundColor: '#F8F9FC'
         }}
       />
 
@@ -299,6 +346,29 @@ export default function CoursesCatalogPage() {
 
       {/* Main Content Area */}
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-24">
+        
+        {/* Navigation Breadcrumb & Back Button */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 min-w-0">
+            <Link href="/" className="hover:text-[#2B4788] transition-colors shrink-0">
+              Home
+            </Link>
+            <span>/</span>
+            <span className="text-slate-900 font-semibold truncate">
+              Courses
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-[#2B4788] hover:border-blue-300 shadow-xs transition-all cursor-pointer hover:shadow-sm active:scale-95"
+            title="Go back to previous page"
+          >
+            <span>←</span>
+            <span>Back</span>
+          </button>
+        </div>
         
         {/* ════════════════════════════════════════════════════════════════
             ATLAS OF COMMERCE HERO BANNER (Matches Image 1)
@@ -438,7 +508,9 @@ export default function CoursesCatalogPage() {
                       </span>
                       <span className="text-xs font-bold text-white">
                         {activeProgress 
-                          ? `${activeProgress.progress}% Claimed • ${activeProgress.nodesLeft} Nodes Left` 
+                          ? (activeProgress.is_completed || activeProgress.progress >= 100 || activeProgress.status === 'COMPLETED'
+                              ? '🏆 100% Mastered • Expedition Summit Reached'
+                              : `${activeProgress.progress}% Claimed • ${activeProgress.nodesLeft} Nodes Left`)
                           : `${courses.length} Accredited Sectors Ready`}
                       </span>
                     </div>
@@ -460,9 +532,17 @@ export default function CoursesCatalogPage() {
                     <button
                       type="button"
                       onClick={() => router.push(`/learn/${activeProgress.course._id}`)}
-                      className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs sm:text-sm tracking-wide shadow-lg hover:shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+                      className={`w-full py-3 px-5 rounded-xl font-bold text-xs sm:text-sm tracking-wide shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] ${
+                        activeProgress.is_completed || activeProgress.progress >= 100 || activeProgress.status === 'COMPLETED'
+                          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-emerald-500/20'
+                          : 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white hover:shadow-orange-500/20'
+                      }`}
                     >
-                      <span>Resume Expedition</span>
+                      <span>
+                        {activeProgress.is_completed || activeProgress.progress >= 100 || activeProgress.status === 'COMPLETED'
+                          ? 'Review Mastered Expedition'
+                          : 'Resume Expedition'}
+                      </span>
                       <span>→</span>
                     </button>
                   ) : (
@@ -646,19 +726,34 @@ export default function CoursesCatalogPage() {
                 const pattern = index % 4;
 
                 // REAL Enrollment status check
-                const userEnrollment = allEnrollments.find(e => (e.course?._id || e.course?.id) === course._id && e.status === 'ACTIVE');
-                const isEnrolled = Boolean(userEnrollment);
+                const userEnrollment = allEnrollments.find(e => {
+                  const eId = String((e.course as any)?._id || (e.course as any)?.id || (e as any).course_id || (e as any).course || '');
+                  const cId = String(course._id || course.id || '');
+                  return (eId === cId || (course.slug && (e.course as any)?.slug === course.slug)) &&
+                    ['ACTIVE', 'COMPLETED', 'active', 'completed'].includes(e.status);
+                });
+                const isEnrolled = Boolean(userEnrollment || course.is_enrolled);
                 const totalNodes = Math.max(1, course.unitsCount || course.modulesCount || 1);
+                const isCompletedCourse = Boolean(
+                  course.is_completed || 
+                  userEnrollment?.status === 'COMPLETED' || 
+                  userEnrollment?.is_completed || 
+                  (userEnrollment && userEnrollment.progress >= 100)
+                );
                 const rawCompleted = userEnrollment?.completedNodes !== undefined 
                   ? userEnrollment.completedNodes 
-                  : (new Set(userEnrollment?.completed_unit_ids || []).size);
-                const completedNodes = isEnrolled ? Math.min(totalNodes, Math.max(0, rawCompleted)) : 0;
-                const percent = isEnrolled 
-                  ? Math.min(100, Math.max(0, userEnrollment?.progress !== undefined 
-                      ? Math.min(100, userEnrollment.progress) 
-                      : (totalNodes > 0 ? Math.round((completedNodes / totalNodes) * 100) : 0))) 
+                  : (userEnrollment?.completed_unit_ids ? new Set(userEnrollment.completed_unit_ids).size : (isCompletedCourse ? totalNodes : 0));
+                const completedNodes = isEnrolled 
+                  ? (isCompletedCourse ? totalNodes : Math.min(totalNodes, Math.max(0, rawCompleted))) 
                   : 0;
-                const isMastered = isEnrolled && (percent >= 100 || completedNodes >= totalNodes);
+                const percent = isEnrolled 
+                  ? (isCompletedCourse 
+                      ? 100 
+                      : Math.min(100, Math.max(0, userEnrollment?.progress !== undefined 
+                          ? Math.min(100, userEnrollment.progress) 
+                          : (totalNodes > 0 ? Math.round((completedNodes / totalNodes) * 100) : 0)))) 
+                  : 0;
+                const isMastered = isEnrolled && (isCompletedCourse || percent >= 100 || completedNodes >= totalNodes);
                 const isBookmarked = bookmarkedIds.includes(course._id);
 
                 const catName = typeof course.category_id === 'object' && course.category_id?.name 
@@ -768,34 +863,53 @@ export default function CoursesCatalogPage() {
                           {isEnrolled ? (
                             <>
                               <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                                <span className="text-slate-700">
-                                  Territory Claimed: {completedNodes}/{totalNodes} Units
+                                <span className={isMastered ? "text-emerald-700 font-extrabold flex items-center gap-1.5" : "text-slate-700"}>
+                                  {isMastered ? '🏆 Course Mastered & Verified' : `Territory Claimed: ${completedNodes}/${totalNodes} Units`}
                                 </span>
-                                <span className="text-slate-900 font-bold">
-                                  {percent}% <span className="text-slate-400 font-normal">Verified</span>
+                                <span className={isMastered ? "text-emerald-600 font-extrabold" : "text-slate-900 font-bold"}>
+                                  {percent}% <span className="text-slate-400 font-normal">{isMastered ? 'Mastered' : 'Verified'}</span>
                                 </span>
                               </div>
 
                               <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden mb-3.5">
                                 <div 
-                                  className="h-full bg-gradient-to-r from-orange-500 to-amber-500 rounded-full transition-all duration-500"
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    isMastered 
+                                      ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_8px_rgba(16,185,129,0.4)]' 
+                                      : 'bg-gradient-to-r from-orange-500 to-amber-500'
+                                  }`}
                                   style={{ width: `${percent}%` }}
                                 />
                               </div>
 
                               <div className="flex items-center justify-between gap-3">
                                 <span className="text-xs text-slate-500 font-medium">
-                                  ⏱ {course.duration_minutes || 140} Mins
+                                  {isMastered ? '✓ Lifetime Access & Cert' : `⏱ ${course.duration_minutes || 140} Mins`}
                                 </span>
 
-                                <button
-                                  type="button"
-                                  onClick={() => router.push(`/learn/${course._id}`)}
-                                  className="px-5 py-2.5 rounded-xl bg-[#FF6B35] hover:bg-[#E05A28] text-white text-xs font-bold tracking-wide shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <span>{isMastered ? 'Review Expedition' : 'Continue Expedition'}</span>
-                                  <span>→</span>
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  {isMastered && (
+                                    <button
+                                      type="button"
+                                      onClick={() => router.push('/dashboard?tab=profile')}
+                                      className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 font-bold text-xs border border-amber-500/30 transition-all flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <span>Certificate 📜</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => router.push(`/learn/${course._id}`)}
+                                    className={`px-5 py-2.5 rounded-xl text-white text-xs font-bold tracking-wide shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer ${
+                                      isMastered
+                                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-emerald-500/20'
+                                        : 'bg-[#FF6B35] hover:bg-[#E05A28]'
+                                    }`}
+                                  >
+                                    <span>{isMastered ? 'Review Expedition' : 'Continue Expedition'}</span>
+                                    <span>→</span>
+                                  </button>
+                                </div>
                               </div>
                             </>
                           ) : (
@@ -856,8 +970,8 @@ export default function CoursesCatalogPage() {
                     <div className="w-full bg-[#101C3D] rounded-2xl p-4 flex flex-col justify-between items-center relative overflow-hidden h-40">
                       <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-300 z-10">
                         <span>SECTOR 0{index + 1} // {catName.slice(0, 3)}</span>
-                        <span className="font-bold text-orange-400">
-                          {isEnrolled ? `${percent}%` : 'UNCHARTED'}
+                        <span className={`font-bold ${isEnrolled ? (isMastered ? 'text-emerald-400 font-extrabold' : 'text-orange-400') : 'text-slate-400'}`}>
+                          {isEnrolled ? (isMastered ? '✓ MASTERED' : `${percent}%`) : 'UNCHARTED'}
                         </span>
                       </div>
 
@@ -902,12 +1016,18 @@ export default function CoursesCatalogPage() {
                         {isEnrolled ? (
                           <>
                             <div className="flex items-center justify-between text-xs font-bold mb-1">
-                              <span className="text-slate-700">Progress</span>
-                              <span className="text-slate-900">{percent}%</span>
+                              <span className={isMastered ? "text-emerald-700 font-extrabold" : "text-slate-700"}>
+                                {isMastered ? '🏆 Mastered' : 'Progress'}
+                              </span>
+                              <span className={isMastered ? "text-emerald-600 font-extrabold" : "text-slate-900"}>{percent}%</span>
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-3">
                               <div 
-                                className="h-full bg-[#FF6B35] rounded-full transition-all duration-500"
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  isMastered
+                                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_6px_rgba(16,185,129,0.3)]'
+                                    : 'bg-[#FF6B35]'
+                                }`}
                                 style={{ width: `${percent}%` }}
                               />
                             </div>
@@ -919,9 +1039,13 @@ export default function CoursesCatalogPage() {
                               <button
                                 type="button"
                                 onClick={() => router.push(`/learn/${course._id}`)}
-                                className="px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-[#2B4788] text-white text-xs font-bold transition-colors cursor-pointer"
+                                className={`px-4 py-2 rounded-xl text-white text-xs font-bold transition-all cursor-pointer ${
+                                  isMastered
+                                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-sm'
+                                    : 'bg-[#1E3A8A] hover:bg-[#2B4788]'
+                                }`}
                               >
-                                Continue →
+                                {isMastered ? 'Review →' : 'Continue →'}
                               </button>
                             </div>
                           </>
