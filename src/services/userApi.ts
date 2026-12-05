@@ -469,7 +469,7 @@ export interface KycField {
   _id: string;
   field_name: string;
   field_label: string;
-  field_type: 'TEXT' | 'NUMBER' | 'DROPDOWN' | 'FILE' | 'TEXTAREA';
+  field_type: 'TEXT' | 'NUMBER' | 'DATE' | 'DROPDOWN' | 'FILE' | 'TEXTAREA';
   options?: string[];
   is_required: boolean;
   order: number;
@@ -497,8 +497,40 @@ export const getStudentKycForm = async (): Promise<{
   success: boolean;
   data: StudentKycFormData;
 }> => {
-  const response = await userApi.get('/api/student/kyc/form');
-  return response.data;
+  const response = await userApi.get('/api/student/kyc/form', {
+    headers: { 'Cache-Control': 'no-cache' },
+    params: { _t: Date.now() }
+  });
+  const raw = response.data;
+  if (raw?.success && Array.isArray(raw.data)) {
+    const fields: KycField[] = raw.data.map((f: any) => ({
+      _id: String(f._id),
+      field_name: f.field_name || String(f._id),
+      field_label: f.field_label || f.label || '',
+      field_type: f.field_type || f.input_type || 'TEXT',
+      options: f.options || [],
+      is_required: Boolean(f.is_required),
+      order: f.order ?? f.order_index ?? 0,
+      description: f.description || ''
+    }));
+    const submittedMap: Record<string, any> = {};
+    if (Array.isArray(raw.submitted_answers)) {
+      raw.submitted_answers.forEach((ans: any) => {
+        const fid = String(ans.field_id?._id || ans.field_id || '');
+        if (fid) submittedMap[fid] = ans.value;
+      });
+    }
+    return {
+      success: true,
+      data: {
+        is_kyc_completed: Boolean(raw.is_kyc_completed),
+        kyc_completed_at: raw.kyc_completed_at || null,
+        fields,
+        submitted_answers: submittedMap
+      }
+    };
+  }
+  return raw;
 };
 
 export const submitStudentKyc = async (answers: Record<string, any>): Promise<{

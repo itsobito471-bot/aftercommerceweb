@@ -694,15 +694,24 @@ export default function StudentLearningPage() {
     setKycError(null);
 
     // Validate all required fields
-    if (kycFormData?.fields) {
+    const payloadAnswers = { ...kycAnswers };
+    if (kycFormData?.fields && kycFormData.fields.length > 0) {
       for (const field of kycFormData.fields) {
         if (field.is_required) {
-          const val = kycAnswers[field.field_name];
+          const val = payloadAnswers[field.field_name];
           if (val === undefined || val === null || String(val).trim() === '') {
             setKycError(`Please fill in "${field.field_label}" before accessing the course.`);
             return;
           }
         }
+      }
+    } else {
+      payloadAnswers.full_name = (payloadAnswers.full_name ?? studentUser?.name ?? '').trim();
+      payloadAnswers.phone = (payloadAnswers.phone ?? studentUser?.phone ?? '').trim();
+      payloadAnswers.city = (payloadAnswers.city ?? '').trim();
+      if (!payloadAnswers.full_name || !payloadAnswers.phone || !payloadAnswers.city) {
+        setKycError('Please fill in your Full Legal Name, Contact Phone, and Current City.');
+        return;
       }
     }
 
@@ -718,7 +727,7 @@ export default function StudentLearningPage() {
         }
       }
 
-      const submitRes = await submitStudentKyc(kycAnswers);
+      const submitRes = await submitStudentKyc(payloadAnswers);
       if (submitRes?.success) {
         setShowMandatoryKycModal(false);
         showToast('🎉 Profile verified! Welcome to your cohort classroom.');
@@ -2015,6 +2024,18 @@ export default function StudentLearningPage() {
                             setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
                           }
                           placeholder="e.g. 25"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                      )}
+
+                      {field.field_type === 'DATE' && (
+                        <input
+                          type="date"
+                          required={field.is_required}
+                          value={kycAnswers[field.field_name] || ''}
+                          onChange={(e) =>
+                            setKycAnswers({ ...kycAnswers, [field.field_name]: e.target.value })
+                          }
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
                         />
                       )}
