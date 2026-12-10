@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import logoIcon from '@/assets/images/logo-icon.svg';
 import { 
   getUserToken, 
@@ -21,9 +22,14 @@ interface StudentUser {
   name?: string;
   email?: string;
   role?: string;
+  avatar_url?: string;
 }
 
 export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) {
+  const pathname = usePathname();
+  const isDashboardActive = pathname === '/dashboard' || pathname?.startsWith('/dashboard/');
+  const isCoursesActive = pathname === '/courses' || pathname?.startsWith('/courses/');
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolledPastHero, setIsScrolledPastHero] = useState(false);
   const [hasStudentAuth, setHasStudentAuth] = useState(false);
@@ -43,6 +49,26 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
       setStudentUser(user);
     }
     setHasStudentAuth(Boolean(token) || isLoggedIn);
+
+    // Listen for profile/avatar updates from KYC modal or Dashboard
+    const handleProfileUpdated = () => {
+      const updated = getUserData();
+      if (updated) {
+        setStudentUser(updated);
+      }
+    };
+    window.addEventListener('student_user_updated', handleProfileUpdated);
+
+    // Sync profile on mount when token exists
+    if (token) {
+      getUserProfile()
+        .then((res) => {
+          if (res?.success && res.user) {
+            setStudentUser(res.user);
+          }
+        })
+        .catch(() => {});
+    }
 
     // Listen for single-system login termination events broadcasted by userApi interceptor
     const handleTerminated = (e: any) => {
@@ -81,6 +107,7 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
     return () => {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('user-session-terminated', handleTerminated);
+      window.removeEventListener('student_user_updated', handleProfileUpdated);
       if (heartbeatInterval) clearInterval(heartbeatInterval);
     };
   }, [isLoggedIn]);
@@ -153,17 +180,30 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
             {hasStudentAuth && (
               <Link
                 href="/dashboard"
-                className="text-[#1E3494] font-bold hover:text-[#2B4788] transition-colors cursor-pointer flex items-center gap-1.5"
+                className={`transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  isDashboardActive
+                    ? 'text-[#1E3494] font-bold'
+                    : 'text-slate-600 font-medium hover:text-[#2B4788]'
+                }`}
               >
                 <span>Dashboard</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse"></span>
+                {isDashboardActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse"></span>
+                )}
               </Link>
             )}
             <Link
               href="/courses"
-              className="hover:text-[#2B4788] transition-colors cursor-pointer"
+              className={`transition-colors cursor-pointer flex items-center gap-1.5 ${
+                isCoursesActive
+                  ? 'text-[#1E3494] font-bold'
+                  : 'text-slate-600 font-medium hover:text-[#2B4788]'
+              }`}
             >
-              Courses
+              <span>Courses</span>
+              {isCoursesActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse"></span>
+              )}
             </Link>
             <a
               href="#programs"
@@ -225,21 +265,29 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
                   onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
                   aria-label="Student Account Menu"
                   title="My Account"
-                  className="w-10 h-10 rounded-xl bg-[#1E3494] hover:bg-[#2B4788] text-white flex items-center justify-center transition-all duration-200 shadow-sm hover:scale-105 active:scale-95 cursor-pointer ring-2 ring-transparent focus:ring-blue-300"
+                  className="w-10 h-10 rounded-xl bg-[#1E3494] hover:bg-[#2B4788] text-white flex items-center justify-center transition-all duration-200 shadow-sm hover:scale-105 active:scale-95 cursor-pointer ring-2 ring-transparent focus:ring-blue-300 overflow-hidden"
                 >
-                  <svg
-                    width="19"
-                    height="19"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
+                  {studentUser?.avatar_url ? (
+                    <img
+                      src={studentUser.avatar_url}
+                      alt={studentUser?.name || 'Profile'}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <svg
+                      width="19"
+                      height="19"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                      <circle cx="12" cy="7" r="4" />
+                    </svg>
+                  )}
                 </button>
 
                 {/* Profile Dropdown Menu */}
@@ -255,8 +303,16 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
                   >
                     {/* Header with user info */}
                     <div className="px-3.5 py-3 border-b border-slate-100 flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1E3494] to-[#2B4788] text-white flex items-center justify-center font-bold text-sm shadow-inner shrink-0">
-                        {studentUser?.name ? studentUser.name.slice(0, 2).toUpperCase() : 'AC'}
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1E3494] to-[#2B4788] text-white flex items-center justify-center font-bold text-sm shadow-inner shrink-0 overflow-hidden">
+                        {studentUser?.avatar_url ? (
+                          <img
+                            src={studentUser.avatar_url}
+                            alt={studentUser?.name || 'Profile'}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          studentUser?.name ? studentUser.name.slice(0, 2).toUpperCase() : 'AC'
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-[#1A1A2E] truncate font-['Poppins',sans-serif]">
@@ -349,12 +405,31 @@ export default function Navbar({ onNavigate, isLoggedIn = false }: NavbarProps) 
               WebkitBackdropFilter: 'blur(24px) saturate(190%)',
             }}
           >
+            {hasStudentAuth && (
+              <Link
+                href="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`py-2 px-3 rounded-xl flex items-center justify-between ${
+                  isDashboardActive
+                    ? 'bg-blue-50 text-[#1E3494] font-bold'
+                    : 'hover:bg-slate-100/70 text-slate-700 font-medium'
+                }`}
+              >
+                <span>Dashboard</span>
+                {isDashboardActive && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
+              </Link>
+            )}
             <Link
               href="/courses"
               onClick={() => setMobileMenuOpen(false)}
-              className="py-2 px-3 rounded-xl hover:bg-slate-100/70 text-slate-700 font-medium"
+              className={`py-2 px-3 rounded-xl flex items-center justify-between ${
+                isCoursesActive
+                  ? 'bg-blue-50 text-[#1E3494] font-bold'
+                  : 'hover:bg-slate-100/70 text-slate-700 font-medium'
+              }`}
             >
-              Courses
+              <span>Courses</span>
+              {isCoursesActive && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
             </Link>
             <a
               href="#programs"

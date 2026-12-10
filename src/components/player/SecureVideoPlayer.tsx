@@ -23,6 +23,7 @@ export const SecureVideoPlayer: React.FC<SecureVideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const endedTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Player state
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -148,8 +149,20 @@ export const SecureVideoPlayer: React.FC<SecureVideoPlayerProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (endedTimeoutRef.current) {
+        clearTimeout(endedTimeoutRef.current);
+      }
     };
   }, []);
+
+  // Reset pending completion timer if the video source changes
+  useEffect(() => {
+    if (endedTimeoutRef.current) {
+      clearTimeout(endedTimeoutRef.current);
+      endedTimeoutRef.current = null;
+    }
+    setHasCompleted(isAlreadyCompleted);
+  }, [src, isAlreadyCompleted]);
 
   // 3. Auto-hide controls after inactivity
   const handleMouseMove = () => {
@@ -185,11 +198,10 @@ export const SecureVideoPlayer: React.FC<SecureVideoPlayerProps> = ({
     setTimeout(() => setSkipNotice(null), 800);
   }, [duration]);
 
-  // Handle Video Time Update & Auto-complete
+  // Handle Video Time Update
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
     const curr = videoRef.current.currentTime;
-    const dur = videoRef.current.duration || 0;
     setCurrentTime(curr);
 
     // Buffer range
@@ -201,21 +213,19 @@ export const SecureVideoPlayer: React.FC<SecureVideoPlayerProps> = ({
         // Safe buffer check
       }
     }
-
-    // Auto complete if candidate watched 98% or reached the end
-    if (!hasCompleted && dur > 5 && curr >= dur - 1) {
-      setHasCompleted(true);
-      if (onVideoComplete) {
-        onVideoComplete();
-      }
-    }
   };
 
   const handleEnded = () => {
     setIsPlaying(false);
     setHasCompleted(true);
+    if (endedTimeoutRef.current) {
+      clearTimeout(endedTimeoutRef.current);
+    }
     if (onVideoComplete) {
-      onVideoComplete();
+      // Wait 2.5 seconds after the video finishes before showing the Next Unit modal
+      endedTimeoutRef.current = setTimeout(() => {
+        onVideoComplete();
+      }, 2500);
     }
   };
 

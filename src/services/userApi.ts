@@ -59,6 +59,7 @@ export const setUserAuth = (token: string, user: any): void => {
     localStorage.setItem('student_token', token);
     localStorage.setItem('student_user', JSON.stringify(user || {}));
     document.cookie = `student_token=${token}; path=/; max-age=604800; SameSite=Lax`;
+    window.dispatchEvent(new Event('student_user_updated'));
   } catch (err) {
     console.error('Failed to store student auth session:', err);
   }

@@ -348,7 +348,7 @@ export default function CoursesCatalogPage() {
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-24">
         
         {/* Navigation Breadcrumb & Back Button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 animate-header">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 min-w-0">
             <Link href="/" className="hover:text-[#2B4788] transition-colors shrink-0">
               Home
@@ -373,7 +373,7 @@ export default function CoursesCatalogPage() {
         {/* ════════════════════════════════════════════════════════════════
             ATLAS OF COMMERCE HERO BANNER (Matches Image 1)
            ════════════════════════════════════════════════════════════════ */}
-        <section className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 lg:p-10 relative overflow-hidden">
+        <section className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 lg:p-10 relative overflow-hidden animate-card-enter">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             
             {/* Left Column: Title, Subtitle, Metric Tiles */}
@@ -567,7 +567,7 @@ export default function CoursesCatalogPage() {
         {/* ════════════════════════════════════════════════════════════════
             TERRITORY SELECTOR & SECTOR SUMMARY BAR (Matches Image 1)
            ════════════════════════════════════════════════════════════════ */}
-        <section className="mt-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <section className="mt-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 animate-card-enter" style={{ animationDelay: '0.2s' }}>
           {/* Switcher Pill Button */}
           <div className="inline-flex p-1 rounded-full bg-white border border-slate-200/90 shadow-sm self-start">
             <button
@@ -608,7 +608,7 @@ export default function CoursesCatalogPage() {
         {/* ════════════════════════════════════════════════════════════════
             SEARCH, FILTER & CATEGORY CHIPS
            ════════════════════════════════════════════════════════════════ */}
-        <section className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <section className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 animate-card-enter" style={{ animationDelay: '0.25s' }}>
           {/* Category Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
             <button
@@ -677,7 +677,7 @@ export default function CoursesCatalogPage() {
         {/* ════════════════════════════════════════════════════════════════
             CURRICULUM RADAR TITLE (Matches Image 1)
            ════════════════════════════════════════════════════════════════ */}
-        <div id="trajectory-grid" className="text-center my-10 scroll-mt-20">
+        <div id="trajectory-grid" className="text-center my-10 scroll-mt-20 animate-card-enter" style={{ animationDelay: '0.3s' }}>
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-50/90 border border-blue-200/60 text-[#1E3A8A] font-mono text-[10px] sm:text-[11px] font-bold tracking-wider uppercase mb-3 shadow-xs">
             CURRICULUM RADAR • {activeTerritoryTab === 'claimed' ? 'ACTIVE EXPEDITIONS' : 'EXPLORE SECTORS'}
           </div>
@@ -770,7 +770,8 @@ export default function CoursesCatalogPage() {
                   return (
                     <div 
                       key={course._id || index}
-                      className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-md transition-all p-5 sm:p-6 flex flex-col md:flex-row gap-6 relative group"
+                      style={{ animationDelay: `${Math.min(index * 90, 450)}ms` }}
+                      className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-5 sm:p-6 flex flex-col md:flex-row gap-6 relative group animate-card-enter"
                     >
                       {/* Left Dark Isometric Box with Dynamic Dimensional Shape */}
                       <div className="md:w-5/12 bg-[#101C3D] rounded-2xl p-5 flex flex-col justify-between items-center relative overflow-hidden min-h-[250px]">
@@ -964,7 +965,8 @@ export default function CoursesCatalogPage() {
                 return (
                   <div 
                     key={course._id || index}
-                    className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-md transition-all p-5 flex flex-col justify-between group"
+                    style={{ animationDelay: `${Math.min(index * 90, 450)}ms` }}
+                    className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-5 flex flex-col justify-between group animate-card-enter"
                   >
                     {/* Top Visual Box with Dynamic Shape */}
                     <div className="w-full bg-[#101C3D] rounded-2xl p-4 flex flex-col justify-between items-center relative overflow-hidden h-40">

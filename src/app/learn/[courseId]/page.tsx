@@ -96,6 +96,7 @@ export default function StudentLearningPage() {
   const [travelingToNodeId, setTravelingToNodeId] = useState<string | null>(null);
   const [isTraveling, setIsTraveling] = useState<boolean>(false);
   const [characterCoords, setCharacterCoords] = useState<{ x: number; y: number } | null>(null);
+  const explorerRef = useRef<HTMLDivElement | null>(null);
 
   // Sync viewMode if searchParams change
   useEffect(() => {
@@ -475,6 +476,15 @@ export default function StudentLearningPage() {
         const midY = (prev.y + curr.y) / 2;
         completedD += ` C ${prevX} ${midY}, ${currX} ${midY}, ${currX} ${curr.y}`;
       }
+      // If all nodes are completed, extend green road smoothly to the Summit apex
+      if (lastDoneIdx === computedNodes.length - 1) {
+        const lastNode = computedNodes[lastDoneIdx];
+        const summitY = lastNode.y + 140;
+        const lastX = lastNode.x * 8;
+        const summitX = 50 * 8;
+        const midY = (lastNode.y + summitY) / 2;
+        completedD += ` C ${lastX} ${midY}, ${summitX} ${midY}, ${summitX} ${summitY}`;
+      }
     }
 
     return {
@@ -500,6 +510,20 @@ export default function StudentLearningPage() {
       }
     }
   }, [mapNodes, activeUnitId, characterCoords, progressPercent, totalUnitsCount]);
+
+  // Auto-scroll Expedition Map smoothly to keep the active/traveling explorer in view
+  useEffect(() => {
+    if (viewMode === 'map' && explorerRef.current) {
+      const timer = setTimeout(() => {
+        explorerRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+          inline: 'nearest'
+        });
+      }, 90);
+      return () => clearTimeout(timer);
+    }
+  }, [viewMode, characterCoords?.x, characterCoords?.y, isTraveling]);
 
   // Travel to a node with smooth skateboarder movement animation
   const travelToNode = (targetUnit: UnitItem, targetNode: any) => {
@@ -939,8 +963,16 @@ export default function StudentLearningPage() {
 
             {/* Candidate Identity Chip */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                {studentUser?.name ? studentUser.name.charAt(0).toUpperCase() : 'S'}
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
+                {studentUser?.avatar_url ? (
+                  <img
+                    src={studentUser.avatar_url}
+                    alt={studentUser?.name || 'Student'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  studentUser?.name ? studentUser.name.charAt(0).toUpperCase() : 'S'
+                )}
               </div>
               <div className="hidden xl:block text-left text-xs font-mono leading-tight">
                 <div className="font-bold text-slate-900 dark:text-white truncate max-w-[120px]">
@@ -1546,21 +1578,7 @@ export default function StudentLearningPage() {
                   strokeLinejoin="round"
                 />
 
-                {/* 3. Completed Green Highway Trail (Radiant Progress Overlay) */}
-                {completedRoadSvgPath && (
-                  <path 
-                    d={completedRoadSvgPath} 
-                    fill="none" 
-                    stroke="url(#completedGreenGrad)" 
-                    strokeWidth="52" 
-                    strokeLinecap="round" 
-                    strokeLinejoin="round"
-                    filter="url(#emerald-glow)"
-                    opacity="0.8"
-                  />
-                )}
-
-                {/* 4. Road Driving Surface */}
+                {/* 3. Road Driving Surface (Uncompleted Dark Slate) */}
                 <path 
                   d={roadSvgPath} 
                   fill="none" 
@@ -1568,8 +1586,21 @@ export default function StudentLearningPage() {
                   strokeWidth="48" 
                   strokeLinecap="round" 
                   strokeLinejoin="round"
-                  opacity={completedRoadSvgPath ? 0.35 : 1}
                 />
+
+                {/* 4. Completed Green Highway Trail (Solid Vibrant Emerald Over Completed Nodes) */}
+                {completedRoadSvgPath && (
+                  <path 
+                    d={completedRoadSvgPath} 
+                    fill="none" 
+                    stroke="url(#completedGreenGrad)" 
+                    strokeWidth="50" 
+                    strokeLinecap="round" 
+                    strokeLinejoin="round"
+                    filter="url(#emerald-glow)"
+                    opacity="1"
+                  />
+                )}
 
                 {/* 5. Centerline: White Dashed Highway Line */}
                 <path 
@@ -1608,6 +1639,7 @@ export default function StudentLearningPage() {
               {/* ── ANIMATED TRAVELING EXPLORER (MASCOT ON HOVERING SKATEBOARD) ── */}
               {characterCoords && (
                 <div
+                  ref={explorerRef}
                   style={{
                     left: `${characterCoords.x}%`,
                     top: `${characterCoords.y}px`,
@@ -1897,99 +1929,123 @@ export default function StudentLearningPage() {
 
       {/* ── MANDATORY STUDENT KYC PROFILE ONBOARDING GATE (1-TIME SUBMISSION) ── */}
       {showMandatoryKycModal && (
-        <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-300">
           
           {/* Subtle Dotted Matrix Texture */}
           <div 
-            className="fixed inset-0 pointer-events-none opacity-20"
+            className="fixed inset-0 pointer-events-none opacity-15"
             style={{
-              backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.4) 1.2px, transparent 1.2px)',
+              backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.35) 1.2px, transparent 1.2px)',
               backgroundSize: '24px 24px'
             }}
           />
 
-          <div className="relative bg-white dark:bg-[#0D1526] rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 my-8 overflow-hidden">
+          <div className="relative bg-white dark:bg-[#0D1526] rounded-2xl max-w-2xl w-full shadow-[0_25px_70px_-15px_rgba(0,0,0,0.6)] border border-slate-200 dark:border-slate-800 my-8 overflow-hidden">
             
-            {/* Top Accent Ribbon */}
-            <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 via-indigo-500 to-emerald-500" />
-
-            {/* Header with Mascot and Badge */}
-            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-6 pt-2">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border-2 border-blue-500/30 flex items-center justify-center text-3xl shadow-sm shrink-0 overflow-hidden">
-                <Image
-                  src={mascotImg}
-                  alt="Atlas Mascot"
-                  width={48}
-                  height={48}
-                  className="object-cover"
-                />
-              </div>
-              <div className="text-center sm:text-left">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 mb-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  Mandatory Verification Profile
+            {/* Institutional Executive Header */}
+            <div className="bg-gradient-to-r from-[#0F172A] via-[#172554] to-[#0F172A] px-6 sm:px-8 py-6 border-b border-slate-800 relative">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                  Complete Your Student Profile
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Required before accessing the course curriculum. Please provide accurate details for cohort certification.
-                </p>
+                <div className="flex-1 min-w-0">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase tracking-widest bg-amber-500/15 text-amber-300 border border-amber-400/30 mb-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    One-Time Candidate Verification • Mandatory
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                    Candidate Identity &amp; Enrollment Verification
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Please complete your official candidate record below. These verified details are required once to unlock your curriculum and issue your accredited certificate.
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* Error Notification Banner */}
-            {kycError && (
-              <div className="mb-5 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
-                <span>⚠️</span>
-                <span>{kycError}</span>
-              </div>
-            )}
+            <div className="p-6 sm:p-8">
+              {/* Error Notification Banner */}
+              {kycError && (
+                <div className="mb-5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 text-xs font-semibold flex items-center gap-2.5">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  <span>{kycError}</span>
+                </div>
+              )}
 
-            <form onSubmit={handleSubmitKyc} className="space-y-5">
-              
-              {/* Profile Photo Uploader */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center gap-4">
-                <div className="relative w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 border-2 border-blue-500 overflow-hidden shrink-0 shadow-sm">
-                  {kycAvatarPreview ? (
-                    <img 
-                      src={kycAvatarPreview} 
-                      alt="Profile preview" 
-                      className="w-full h-full object-cover" 
-                    />
-                  ) : studentUser?.avatar_url ? (
-                    <img 
-                      src={studentUser.avatar_url} 
-                      alt="Avatar" 
-                      className="w-full h-full object-cover" 
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xl text-slate-400">
-                      👤
+              <form onSubmit={handleSubmitKyc} className="space-y-6">
+                
+                {/* Section 01: Official Candidate Photograph */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      01 / Candidate Profile Photograph
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">JPG, PNG • Official Record</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="relative w-16 h-16 rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 overflow-hidden shrink-0 shadow-xs">
+                      {kycAvatarPreview ? (
+                        <img 
+                          src={kycAvatarPreview} 
+                          alt="Profile preview" 
+                          className="w-full h-full object-cover" 
+                        />
+                      ) : studentUser?.avatar_url ? (
+                        <img 
+                          src={studentUser.avatar_url} 
+                          alt="Avatar" 
+                          className="w-full h-full object-cover" 
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                          </svg>
+                        </div>
+                      )}
                     </div>
-                  )}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Official Student Portrait
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 mb-2.5">
+                        This photo will be set as your account profile picture and used on your verified candidate record.
+                      </p>
+                      <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs cursor-pointer border border-slate-300 dark:border-slate-600 shadow-2xs transition-colors">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span>{kycAvatarPreview || studentUser?.avatar_url ? 'Change Profile Photo' : 'Upload Profile Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleKycAvatarChange}
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                    Student Profile Photo
-                  </label>
-                  <p className="text-[11px] text-slate-400 mb-2">
-                    Upload your picture to display across leaderboards and course badges.
-                  </p>
-                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 font-bold text-xs cursor-pointer border border-blue-200/60 dark:border-blue-800 transition-colors">
-                    <span>📷 Browse Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleKycAvatarChange}
-                    />
-                  </label>
-                </div>
-              </div>
 
-              {/* Dynamic Admin-Configured KYC Fields */}
-              <div className="space-y-4 max-h-[42vh] overflow-y-auto pr-1">
+                {/* Section 02: Dynamic Admin-Configured KYC Fields */}
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      02 / Candidate Verification Details
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">* Required fields</span>
+                  </div>
+                  <div className="space-y-4 max-h-[38vh] overflow-y-auto px-1.5 py-1.5">
                 {kycFormData?.fields && kycFormData.fields.length > 0 ? (
                   kycFormData.fields.map((field) => (
                     <div key={field._id} className="space-y-1">
@@ -2149,33 +2205,35 @@ export default function StudentLearningPage() {
                     </div>
                   </div>
                 )}
-              </div>
+                  </div>
+                </div>
 
               {/* Submit CTA */}
-              <div className="pt-2">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="submit"
                   disabled={isSubmittingKyc}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-600 hover:opacity-95 text-white font-extrabold text-sm shadow-lg shadow-blue-500/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full py-3.5 px-6 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold text-sm shadow-lg active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingKyc ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Verifying & Saving Profile...</span>
+                      <span>Verifying &amp; Saving Official Record...</span>
                     </>
                   ) : (
                     <>
-                      <span>Save Profile & Enter Course</span>
-                      <span>➔</span>
+                      <span>Submit Verification &amp; Access Course</span>
+                      <span>→</span>
                     </>
                   )}
                 </button>
-                <p className="text-[10px] text-center text-slate-400 mt-2 font-mono">
-                  🔒 Strictly encrypted & verified according to cohort guidelines.
+                <p className="text-[10px] text-center text-slate-500 mt-2.5 font-mono">
+                  🔒 Encrypted &amp; stored in your permanent academic profile. Submitted once per account.
                 </p>
               </div>
 
             </form>
+            </div>
           </div>
         </div>
       )}

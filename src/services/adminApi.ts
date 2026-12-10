@@ -581,3 +581,68 @@ export const uploadPayoutProofScreenshot = async (file: File): Promise<{
   return response.data;
 };
 
+/**
+ * Student Directory & Full Student Profile (Admin)
+ */
+export const getStudentsList = async (params = '') => {
+  const response = await adminApi.get<{
+    success: boolean;
+    data: any[];
+    pagination?: {
+      totalDocs: number;
+      limit: number;
+      page: number;
+      totalPages: number;
+    };
+  }>(`/api/admin/users${params}`);
+  return response.data;
+};
+
+export const getAdminStudentProfile = async (studentId: string) => {
+  const response = await adminApi.get<{
+    success: boolean;
+    data: {
+      student: any;
+      kyc_answers: any[];
+      enrollments: any[];
+    };
+  }>(`/api/admin/students/${studentId}/profile`);
+  return response.data;
+};
+
+export const revokeAdminStudent = async (studentId: string, is_blocked?: boolean) => {
+  const response = await adminApi.patch<{
+    success: boolean;
+    message: string;
+    data: { _id: string; is_blocked: boolean };
+  }>(`/api/admin/students/${studentId}/revoke`, typeof is_blocked === 'boolean' ? { is_blocked } : {});
+  return response.data;
+};
+
+export const deleteAdminStudent = async (studentId: string) => {
+  const response = await adminApi.delete<{
+    success: boolean;
+    message: string;
+  }>(`/api/admin/students/${studentId}`);
+  return response.data;
+};
+
+export const getAdminTransactions = async () => {
+  const response = await adminApi.get<{
+    success: boolean;
+    data: {
+      orders: any[];
+      wallet_transactions: any[];
+      summary: {
+        total_orders: number;
+        paid_orders: number;
+        total_revenue: number;
+        total_discounts: number;
+        total_commissions: number;
+        total_wallet_entries: number;
+      };
+    };
+  }>('/api/admin/transactions');
+  return response.data;
+};
+

@@ -157,7 +157,7 @@ function CourseCatalogContent() {
   return (
     <div className="db-root flex flex-col p-8 min-h-screen" style={{ backgroundColor: 'var(--color-bg-base)' }}>
       {/* Action Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 animate-header">
         <div>
           <h1 className="text-3xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>Course Catalog</h1>
           <p className="text-sm opacity-60 mt-1" style={{ color: 'var(--color-text-primary)' }}>Manage your ecosystem of courses, learning units, and featured spotlight.</p>
@@ -185,21 +185,25 @@ function CourseCatalogContent() {
         </div>
       </div>
 
-      <CourseFilters 
-        initialFilters={activeFilters}
-        onApplyFilters={handleApplyFilters}
-        onClearFilters={handleClearFilters}
-      />
+      <div className="animate-card-enter">
+        <CourseFilters 
+          initialFilters={activeFilters}
+          onApplyFilters={handleApplyFilters}
+          onClearFilters={handleClearFilters}
+        />
+      </div>
 
-      <CourseDataTable 
-        courses={courses}
-        isLoading={isLoading}
-        page={pageParam}
-        totalPages={totalPages}
-        onPageChange={handlePageChange}
-        onToggleFeatured={handleOpenFeatureModal}
-        onPreviewJourney={(c) => setPreviewCourse(c)}
-      />
+      <div className="animate-card-enter" style={{ animationDelay: '0.22s' }}>
+        <CourseDataTable 
+          courses={courses}
+          isLoading={isLoading}
+          page={pageParam}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+          onToggleFeatured={handleOpenFeatureModal}
+          onPreviewJourney={(c) => setPreviewCourse(c)}
+        />
+      </div>
 
       {/* ── 1. Featured Spotlight Confirmation Modal ── */}
       {featureModalCourse && (
